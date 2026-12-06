@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canberra walk-in centre wait times</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --wash: rgba(11,11,11,0.04);
+  --s-wait: #257de0; --s-total: #f47230; --s-queue: #00b894; --s-pp: #f2a600; --s-treat: #ee7fac; --s-staff: #008a17;
+  --good: #0aac23; --good-text: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --wash: rgba(255,255,255,0.05);
+    --s-wait: #338ced; --s-total: #e76624; --s-queue: #00a888; --s-pp: #d28e05; --s-treat: #e24d8b; --s-staff: #0aac23;
+    --good: #0aac23; --good-text: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; align-items: end; margin-bottom: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; }
+.filters label { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.grid { display: grid; gap: 16px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 16px; }
+.tile .label { color: var(--text-secondary); font-size: 13px; }
+.tile .value { white-space: nowrap; font-size: 26px; font-weight: 600; line-height: 1.2; margin-top: 2px; }
+.tile .note { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.hero { grid-column: span 2; }
+.hero .value { font-size: 48px; white-space: nowrap; }
+.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { display: inline-block; width: 14px; height: 0; border-top: 2px solid currentColor; }
+.key.dash { border-top-style: dashed; }
+.key.box { width: 10px; height: 10px; border: 0; border-radius: 2px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart.loading { opacity: .55; transition: opacity .2s; }
+.tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  white-space: nowrap; z-index: 5; display: none; }
+.tooltip .tt-title { color: var(--text-secondary); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 6px; }
+.tooltip .row b { font-weight: 600; min-width: 44px; }
+.tooltip .row span:last-child { color: var(--text-secondary); }
+.seg { display: flex; gap: 2px; height: 28px; margin: 10px 0 8px; }
+.seg div { border-radius: 4px; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; padding-left: 8px; min-width: 0; white-space: nowrap; overflow: visible; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 500; }
+tbody tr.clickable { cursor: pointer; }
+tbody tr.clickable:hover { background: var(--wash); }
+tr.selected td:first-child { font-weight: 600; }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--good-text); font-weight: 500; }
+.badge::before { content: "✓"; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--good); color: #fff; font-size: 10px; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; vertical-align: middle; }
+.status-dot.bad { background: #dc3c3d; }
+.empty { color: var(--text-secondary); padding: 40px 0; text-align: center; }
+.callout { border-left: 3px solid var(--s-wait); padding: 4px 0 4px 12px; margin-top: 8px; }
+.mt { margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Canberra walk-in centre wait times</h1>
+      <div class="sub">Live from Canberra Health Services, checked every 50–60 s and kept as history on this machine.</div>
+    </div>
+    <div class="sub" id="status">Connecting…</div>
+  </header>
+
+  <div class="filters">
+    <label>Centre <select id="centre"></select></label>
+    <label>History <select id="range">
+      <option value="6">Last 6 hours</option>
+      <option value="24" selected>Last 24 hours</option>
+      <option value="72">Last 3 days</option>
+      <option value="168">Last 7 days</option>
+      <option value="720">Last 30 days</option>
+    </select></label>
+    <label>Forecast <select id="horizon">
+      <option value="3">Next 3 hours</option>
+      <option value="6" selected>Next 6 hours</option>
+      <option value="12">Next 12 hours</option>
+    </select></label>
+  </div>
+
+  <section class="grid tiles" id="tiles"></section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="card-head">
+        <h2>Wait time: history and forecast</h2>
+        <div class="legend">
+          <span style="color:var(--s-wait)"><i class="key"></i><span style="color:var(--text-secondary)">Wait to be seen</span></span>
+          <span style="color:var(--s-total)"><i class="key"></i><span style="color:var(--text-secondary)">Total (wait + treatment)</span></span>
+          <span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span>
+        </div>
+      </div>
+      <div class="chart" id="chart-wait"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>People waiting: history and forecast</h2>
+        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
+      </div>
+      <div class="chart" id="chart-queue"></div>
+    </div>
+  </section>
+
+  <section class="grid two mt">
+    <div class="card">
+      <div class="card-head">
+        <h2>Average wait per person in the queue</h2>
+        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
+      </div>
+      <div class="sub">Wait time ÷ people waiting, in minutes. Roughly how much each person ahead of you adds.</div>
+      <div class="chart" id="chart-pp"></div>
+    </div>
+    <div class="card" id="breakdown"></div>
+  </section>
+
+  <section class="grid two mt">
+    <div class="card">
+      <div class="card-head">
+        <h2>Estimated patients being treated at once</h2>
+        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
+      </div>
+      <div class="sub">An estimate of busy clinicians, from treatment time ÷ wait per person, averaged over 30 min.</div>
+      <div class="chart" id="chart-staff"></div>
+    </div>
+    <div class="card" id="staff-explain"></div>
+  </section>
+
+  <section class="card mt">
+    <div class="card-head">
+      <h2>Typical day: average wait by hour</h2>
+      <label class="sub">Days <select id="dow">
+        <option value="">All days</option>
+        <option value="0">Mondays</option><option value="1">Tuesdays</option><option value="2">Wednesdays</option>
+        <option value="3">Thursdays</option><option value="4">Fridays</option><option value="5">Saturdays</option>
+        <option value="6">Sundays</option>
+      </select></label>
+    </div>
+    <div class="sub" id="profile-note"></div>
+    <div class="chart" id="chart-profile"></div>
+    <details><summary>Show as table</summary><div id="profile-table"></div></details>
+  </section>
+
+  <section class="card mt">
+    <div class="card-head"><h2>All centres right now</h2><span class="sub">Click a row to switch centre</span></div>
+    <div id="compare"></div>
+  </section>
+
+  <section class="card mt">
+    <details><summary>Recent readings and forecast as a table</summary>
+      <div class="grid two mt"><div id="recent-table"></div><div id="forecast-table"></div></div>
+    </details>
+  </section>
+</main>
+
+<script>
+"use strict";
+const TZ = "Australia/Sydney";
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const SVGNS = "http://www.w3.org/2000/svg";
+
+const state = {
+  centre: localStorage.getItem("centre") || "BELWIC",
+  range: +(localStorage.getItem("range") || 24),
+  horizon: +(localStorage.getItem("horizon") || 6),
+  dow: "", latest: null, hist: [], fc: null, lastSeenTs: null,
+};
+
+// ---------- formatting
+const fmtMin = (m) => {
+  if (m == null || isNaN(m)) return "–";
+  m = Math.round(m);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+};
+const fmtNum = (v, d = 0) => v == null || isNaN(v) ? "–" : (+v).toFixed(d);
+const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString("en-AU", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+const fmtDay = (t) => new Date(t * 1000).toLocaleDateString("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" });
+const fmtDT = (t) => `${fmtDay(t)}, ${fmtTime(t)}`;
+const ago = (t) => {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 90) return `${Math.round(s)} s ago`;
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  return `${(s / 3600).toFixed(1)} h ago`;
+};
+const hourLabel = (h) => h === 0 ? "12am" : h < 12 ? `${h}am` : h === 12 ? "12pm" : `${h - 12}pm`;
+
+function el(tag, attrs = {}, parent) {
+  const isSvg = ["svg", "g", "path", "line", "rect", "text", "circle", "defs", "clipPath"].includes(tag);
+  const n = isSvg ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") n.textContent = v;
+    else if (k === "style" && !isSvg) n.style.cssText = v;
+    else n.setAttribute(k, v);
+  }
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+function niceTicks(max, count = 4) {
+  if (!(max > 0)) max = 1;
+  const raw = max / count, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
+  const top = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top + 1e-9; v += step) ticks.push(+v.toFixed(6));
+  return { top, ticks };
+}
+
+function timeTicks(t0, t1, width) {
+  const span = t1 - t0, H = 3600;
+  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 168 * H];
+  const maxTicks = Math.max(2, Math.floor(width / 80));
+  const step = steps.find((s) => span / s <= maxTicks) || 168 * H;
+  // align ticks to Canberra wall-clock boundaries (handles daylight saving)
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(t0 * 1000)).map((p) => [p.type, +p.value]));
+  const off = -(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) / 1000 - Math.floor(t0));
+  let t = Math.ceil((t0 - off) / step) * step + off;
+  const out = [];
+  for (; t <= t1; t += step) out.push({ t, label: step >= 24 * H ? fmtDay(t) : fmtTime(t) });
+  return out;
+}
+
+// ---------- tooltip
+function showTip(container, x, y, title, rows) {
+  let tip = container.querySelector(".tooltip");
+  if (!tip) tip = el("div", { class: "tooltip" }, container);
+  tip.replaceChildren();
+  el("div", { class: "tt-title", text: title }, tip);
+  for (const r of rows) {
+    const row = el("div", { class: "row" }, tip);
+    el("i", { class: "key" + (r.dash ? " dash" : ""), style: `color:${r.color}` }, row);
+    el("b", { text: r.value }, row);
+    el("span", { text: r.name }, row);
+  }
+  tip.style.display = "block";
+  const cw = container.clientWidth, tw = tip.offsetWidth;
+  tip.style.left = Math.min(Math.max(0, x + 14), cw - tw) + "px";
+  if (x + 14 + tw > cw) tip.style.left = Math.max(0, x - tw - 14) + "px";
+  tip.style.top = Math.max(0, y - 10) + "px";
+}
+const hideTip = (c) => { const t = c.querySelector(".tooltip"); if (t) t.style.display = "none"; };
+
+// ---------- line chart (history solid, forecast dashed with likely-range wash)
+function lineChart(container, opts) {
+  const { series, t0, t1, nowT, fmt, gapSec = 1200, height = 240 } = opts;
+  container.querySelectorAll("svg").forEach((s) => s.remove());
+  const W = container.clientWidth || 500, H = height;
+  const m = { l: 40, r: 12, t: 10, b: 26 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  let maxV = 0;
+  for (const s of series) {
+    for (const p of s.hist) if (p.v != null) maxV = Math.max(maxV, p.v);
+    for (const p of s.fc || []) if (p.v != null) maxV = Math.max(maxV, p.hi ?? p.v);
+  }
+  const { top, ticks } = niceTicks(maxV * 1.05);
+  const x = (t) => m.l + ((t - t0) / (t1 - t0)) * iw;
+  const y = (v) => m.t + ih - (v / top) * ih;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": opts.label || "" });
+  container.prepend(svg);
+
+  for (const v of ticks) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid"), "stroke-width": 1 }, svg);
+    el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick", text: fmt.axis(v) }, svg);
+  }
+  for (const tk of timeTicks(t0, t1, iw)) {
+    el("text", { x: x(tk.t), y: H - 6, "text-anchor": "middle", class: "tick", text: tk.label }, svg);
+  }
+  if (nowT && nowT > t0 && nowT < t1) {
+    el("line", { x1: x(nowT), x2: x(nowT), y1: m.t, y2: m.t + ih, stroke: css("--axis"), "stroke-width": 1 }, svg);
+    el("text", { x: x(nowT) + 4, y: m.t + 10, class: "tick", text: "now" }, svg);
+  }
+
+  const pathFor = (pts) => {
+    let d = "", prev = null;
+    for (const p of pts) {
+      if (p.v == null || p.t < t0 - 3600 || p.t > t1 + 3600) { prev = null; continue; }
+      d += (prev && p.t - prev.t <= gapSec ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p.v).toFixed(1);
+      prev = p;
+    }
+    return d;
+  };
+  const clip = "c" + Math.random().toString(36).slice(2);
+  const cp = el("clipPath", { id: clip }, el("defs", {}, svg));
+  el("rect", { x: m.l, y: 0, width: iw, height: H }, cp);
+  const g = el("g", { "clip-path": `url(#${clip})` }, svg);
+
+  for (const s of series) {
+    const fc = (s.fc || []).filter((p) => p.v != null);
+    if (fc.length > 1 && fc.some((p) => p.lo != null)) {
+      const up = fc.map((p) => `${x(p.t).toFixed(1)},${y(p.hi ?? p.v).toFixed(1)}`);
+      const dn = fc.slice().reverse().map((p) => `${x(p.t).toFixed(1)},${y(p.lo ?? p.v).toFixed(1)}`);
+      el("path", { d: "M" + up.join("L") + "L" + dn.join("L") + "Z", fill: s.color, "fill-opacity": 0.1 }, g);
+    }
+    el("path", { d: pathFor(s.hist), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+    if (fc.length > 1) el("path", { d: pathFor(fc), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": "5 4", "stroke-linecap": "round" }, g);
+    const last = [...s.hist].reverse().find((p) => p.v != null);
+    if (last && last.t >= t0) el("circle", { cx: x(last.t), cy: y(last.v), r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+  }
+
+  // crosshair + tooltip
+  const hair = el("line", { y1: m.t, y2: m.t + ih, stroke: css("--text-secondary"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = series.map((s) => el("circle", { r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }, svg));
+  const hit = el("rect", { x: m.l, y: 0, width: iw, height: H, fill: "transparent", tabindex: 0 }, svg);
+  const nearest = (pts, t) => {
+    let best = null, bd = Infinity;
+    for (const p of pts) { if (p.v == null) continue; const d = Math.abs(p.t - t); if (d < bd) { bd = d; best = p; } }
+    return bd <= Math.max(gapSec, (t1 - t0) / 60) ? best : null;
+  };
+  const move = (px) => {
+    const t = t0 + ((px - m.l) / iw) * (t1 - t0);
+    const rows = []; let snapT = null;
+    series.forEach((s, i) => {
+      const inFc = nowT && t > nowT;
+      const p = nearest(inFc ? s.fc || [] : s.hist, t);
+      if (!p) { dots[i].setAttribute("visibility", "hidden"); return; }
+      snapT = snapT ?? p.t;
+      dots[i].setAttribute("cx", x(p.t)); dots[i].setAttribute("cy", y(p.v)); dots[i].setAttribute("visibility", "visible");
+      let value = fmt.tip(p.v);
+      if (inFc && p.lo != null) value += `  (${fmt.tip(p.lo)}–${fmt.tip(p.hi)})`;
+      rows.push({ color: s.color, value, name: s.name + (inFc ? " forecast" : ""), dash: inFc });
+    });
+    if (snapT == null) { hair.setAttribute("visibility", "hidden"); hideTip(container); return; }
+    hair.setAttribute("x1", x(snapT)); hair.setAttribute("x2", x(snapT)); hair.setAttribute("visibility", "visible");
+    showTip(container, x(snapT) * container.clientWidth / W, m.t, fmtDT(snapT), rows);
+  };
+  hit.addEventListener("pointermove", (e) => { const r = svg.getBoundingClientRect(); move((e.clientX - r.left) * W / r.width); });
+  hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); hideTip(container); });
+  hit.addEventListener("focus", () => move(x(nowT || t1)));
+  hit.addEventListener("blur", () => hit.dispatchEvent(new Event("pointerleave")));
+}
+
+// ---------- column chart (typical day)
+function columnChart(container, hours, color) {
+  container.querySelectorAll("svg").forEach((s) => s.remove());
+  const W = container.clientWidth || 800, H = 220, m = { l: 40, r: 8, t: 10, b: 26 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const { top, ticks } = niceTicks(Math.max(...hours.map((h) => h.wait || 0)) * 1.05);
+  const y = (v) => m.t + ih - (v / top) * ih;
+  const band = iw / 24, bw = Math.min(24, band - 4);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Average wait by hour of day" });
+  container.prepend(svg);
+  for (const v of ticks) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid") }, svg);
+    el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick", text: v }, svg);
+  }
+  const nowH = +new Date().toLocaleString("en-AU", { timeZone: TZ, hour: "numeric", hour12: false });
+  hours.forEach((h, i) => {
+    const cx = m.l + band * i + band / 2;
+    if (i % (W < 600 ? 3 : 2) === 0) el("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "tick", text: hourLabel(h.hour) }, svg);
+    if (h.wait == null) return;
+    const y0 = y(0), y1 = y(h.wait), hgt = Math.max(1, y0 - y1), r = Math.min(4, hgt);
+    const d = `M${cx - bw / 2},${y0}V${y1 + r}Q${cx - bw / 2},${y1} ${cx - bw / 2 + r},${y1}H${cx + bw / 2 - r}Q${cx + bw / 2},${y1} ${cx + bw / 2},${y1 + r}V${y0}Z`;
+    const bar = el("path", { d, fill: color, "fill-opacity": h.hour === nowH ? 1 : 0.75 }, svg);
+    const hitR = el("rect", { x: m.l + band * i, y: m.t, width: band, height: ih, fill: "transparent", tabindex: 0 }, svg);
+    const show = () => {
+      bar.setAttribute("fill-opacity", 1);
+      showTip(container, cx * container.clientWidth / W, y1 - 20, `${hourLabel(h.hour)}–${hourLabel((h.hour + 1) % 24)}` + (h.hour === nowH ? " (this hour)" : ""), [
+        { color, value: fmtMin(h.wait), name: "avg wait" },
+        { color: css("--s-queue"), value: fmtNum(h.queue, 1), name: "people waiting" },
+        { color: css("--s-pp"), value: fmtNum(h.per_person, 1) + " min", name: "per person" },
+        { color: css("--s-staff"), value: fmtNum(h.in_treatment, 1), name: "treating at once (est.)" },
+        { color: css("--text-secondary"), value: String(h.n), name: h.n === 1 ? "day of data" : "days of data" },
+      ]);
+    };
+    const hide = () => { bar.setAttribute("fill-opacity", h.hour === nowH ? 1 : 0.75); hideTip(container); };
+    hitR.addEventListener("pointerenter", show); hitR.addEventListener("focus", show);
+    hitR.addEventListener("pointerleave", hide); hitR.addEventListener("blur", hide);
+  });
+}
+
+function table(container, head, rows, opts = {}) {
+  container.replaceChildren();
+  const t = el("table", {}, container), tr = el("tr", {}, el("thead", {}, t)), tb = el("tbody", {}, t);
+  head.forEach((h) => el("th", { text: h }, tr));
+  rows.forEach((r) => {
+    const row = el("tr", {}, tb);
+    r.cells.forEach((c) => {
+      const td = el("td", {}, row);
+      if (c instanceof Node) td.appendChild(c); else td.textContent = c;
+    });
+    if (r.onClick) { row.classList.add("clickable"); row.addEventListener("click", r.onClick); }
+    if (r.selected) row.classList.add("selected");
+  });
+  return t;
+}
+
+// ---------- rendering
+function tile(parent, label, value, note, hero) {
+  const d = el("div", { class: "card tile" + (hero ? " hero" : "") }, parent);
+  el("div", { class: "label", text: label }, d);
+  el("div", { class: "value", text: value }, d);
+  if (note) { const n = el("div", { class: "note" }, d); if (note instanceof Node) n.appendChild(note); else n.textContent = note; }
+}
+
+function renderTiles() {
+  const c = state.latest?.centres.find((x) => x.id === state.centre);
+  const box = $("tiles"); box.replaceChildren();
+  if (!c) { el("div", { class: "empty", text: "No data yet for this centre. The first reading arrives within a minute." }, box); return; }
+  tile(box, "Wait to be seen", fmtMin(c.wait), `updated ${ago(c.t)}`, true);
+  tile(box, "People waiting", fmtNum(c.queue), c.per_hour != null ? `~${fmtNum(c.per_hour, 0)} seen per hour` : "waiting to start treatment");
+  tile(box, "Wait per person", c.per_person != null ? `${fmtNum(c.per_person, 1)} min` : "–", "wait ÷ people waiting");
+  tile(box, "Treatment time", fmtMin(c.treat), "average time being treated");
+  tile(box, "Total time", fmtMin(c.total), "wait + treatment");
+  const best = state.fc?.best;
+  if (best && best.total != null) {
+    const saving = c.total - best.total;
+    const note = saving >= 5 ? Object.assign(el("span", { class: "badge" }), { textContent: `~${Math.round(saving)} min less than now` })
+      : "now is about as good as it gets";
+    tile(box, `Best time in next ${state.horizon} h`, fmtTime(best.t), note);
+  }
+}
+
+function renderCharts() {
+  const now = Date.now() / 1000;
+  const t0 = now - state.range * 3600;
+  const fcPts = state.fc?.points || [];
+  const t1 = fcPts.length ? Math.max(now, fcPts[fcPts.length - 1].t) : now;
+  const nowT = fcPts.length ? fcPts[0].t : now;
+  const gap = state.range > 48 ? Math.max(1200, state.range * 3600 / 800 * 3) : 1200;
+  const h = state.hist;
+  const mk = (key) => ({
+    hist: h.map((p) => ({ t: p.t, v: p[key] })),
+    fc: fcPts.map((p) => ({ t: p.t, v: p[key], lo: p.lo?.[key], hi: p.hi?.[key] })),
+  });
+  const minFmt = { axis: (v) => v, tip: fmtMin };
+  lineChart($("chart-wait"), { t0, t1, nowT, gapSec: gap, fmt: minFmt, label: "Wait and total time, history and forecast",
+    series: [
+      { name: "Wait", color: css("--s-wait"), ...mk("wait") },
+      { name: "Total", color: css("--s-total"), ...mk("total") },
+    ] });
+  lineChart($("chart-queue"), { t0, t1, nowT, gapSec: gap, label: "People waiting, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, Number.isInteger(v) ? 0 : 1) },
+    series: [{ name: "People waiting", color: css("--s-queue"), ...mk("queue") }] });
+  lineChart($("chart-pp"), { t0, t1, nowT, gapSec: gap, label: "Wait per person, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => `${fmtNum(v, 1)} min` },
+    series: [{ name: "Per person", color: css("--s-pp"), ...mk("per_person") }] });
+  lineChart($("chart-staff"), { t0, t1, nowT, gapSec: gap, label: "Estimated patients being treated at once, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, 1) },
+    series: [{ name: "Treating at once", color: css("--s-staff"), ...mk("in_treatment") }] });
+  for (const id of ["chart-wait", "chart-queue", "chart-pp", "chart-staff"]) {
+    $(id).classList.remove("loading");
+    if (!h.length) { const e = $(id).querySelector(".empty") || el("div", { class: "empty" }, $(id)); e.textContent = "Collecting history…"; }
+    else $(id).querySelector(".empty")?.remove();
+  }
+}
+
+function renderBreakdown() {
+  const box = $("breakdown"); box.replaceChildren();
+  const c = state.latest?.centres.find((x) => x.id === state.centre);
+  const head = el("div", { class: "card-head" }, box);
+  el("h2", { text: "Where the time goes" }, head);
+  if (!c) return;
+  el("div", { class: "sub", text: `Total ${fmtMin(c.total)} at ${c.name}` }, box);
+  const seg = el("div", { class: "seg", role: "img", "aria-label": `Wait ${fmtMin(c.wait)}, treatment ${fmtMin(c.treat)}` }, box);
+  const tot = (c.wait || 0) + (c.treat || 0) || 1;
+  [["Wait", c.wait, "--s-wait"], ["Treatment", c.treat, "--s-treat"]].forEach(([n, v, col]) => {
+    if (!v) return;
+    const b = el("div", { style: `flex:${v} 1 0;background:var(${col})`, title: `${n}: ${fmtMin(v)} (${Math.round(v / tot * 100)}%)` }, seg);
+    if (v / tot > 0.18) b.textContent = `${Math.round(v / tot * 100)}%`;
+  });
+  const lg = el("div", { class: "legend" }, box);
+  [["Wait to be seen", "--s-wait", c.wait], ["Treatment", "--s-treat", c.treat]].forEach(([n, col, v]) => {
+    const s = el("span", {}, lg); el("i", { class: "key box", style: `background:var(${col})` }, s); s.append(`${n} ${fmtMin(v)}`);
+  });
+
+  const rows = [];
+  const pp = c.per_person;
+  const hist = state.hist.filter((p) => p.per_person != null);
+  const avgOf = (arr) => arr.length ? arr.reduce((a, p) => a + p.per_person, 0) / arr.length : null;
+  const dayAgo = Date.now() / 1000 - 86400;
+  rows.push({ cells: ["Right now", pp != null ? `${fmtNum(pp, 1)} min` : "–", fmtNum(c.queue)] });
+  const lastHour = hist.filter((p) => p.t > Date.now() / 1000 - 3600);
+  rows.push({ cells: ["Last hour average", lastHour.length ? `${fmtNum(avgOf(lastHour), 1)} min` : "–",
+    lastHour.length ? fmtNum(lastHour.reduce((a, p) => a + p.queue, 0) / lastHour.length, 1) : "–"] });
+  const day = hist.filter((p) => p.t > dayAgo);
+  rows.push({ cells: ["Last 24 h average", day.length ? `${fmtNum(avgOf(day), 1)} min` : "–",
+    day.length ? fmtNum(day.reduce((a, p) => a + p.queue, 0) / day.length, 1) : "–"] });
+  rows.push({ cells: [`Selected range (${state.range} h)`, hist.length ? `${fmtNum(avgOf(hist), 1)} min` : "–",
+    hist.length ? fmtNum(hist.reduce((a, p) => a + p.queue, 0) / hist.length, 1) : "–"] });
+  const fcNext = (state.fc?.points || []).find((p, i) => i > 0 && p.per_person != null);
+  if (fcNext) rows.push({ cells: [`Forecast ${fmtTime(fcNext.t)}`, `${fmtNum(fcNext.per_person, 1)} min`, fmtNum(fcNext.queue, 1)] });
+  el("div", { class: "mt" }, box);
+  table(box.lastChild, ["Wait per person", "Minutes", "People waiting"], rows);
+  if (pp != null && c.queue != null) {
+    const est = (c.queue + 1) * pp;
+    el("div", { class: "callout sub mt", text:
+      `If you walk in now you'd be about #${c.queue + 1} in the queue. At ${fmtNum(pp, 1)} min per person, that's about ${fmtMin(est)} before treatment starts. ` +
+      `This is a rough guide: people are triaged by urgency, not seen in strict order.` }, box);
+  }
+}
+
+function renderStaffExplain() {
+  const box = $("staff-explain"); box.replaceChildren();
+  el("div", { class: "card-head" }, box).appendChild(el("h2", { text: "How the staffing estimate works" }));
+  const c = state.latest?.centres.find((x) => x.id === state.centre);
+  el("p", { class: "sub", text: "Little's law: in a steady queue, people waiting = patients seen per minute × wait time. " +
+    "The same rule applied to the treatment rooms gives patients being treated at once = patients seen per minute × treatment time." }, box);
+  if (c && c.per_hour != null) {
+    const rows = [
+      { cells: ["Patients seen per hour", "people waiting ÷ wait × 60", fmtNum(c.per_hour, 1)] },
+      { cells: ["Treated at once", "seen per minute × treatment time", fmtNum(c.in_treatment, 1)] },
+      { cells: ["Same thing, simpler", "treatment time ÷ wait per person", c.per_person ? fmtNum(c.treat / c.per_person, 1) + " (right now)" : "–"] },
+    ];
+    table(el("div", {}, box), ["Estimate (30-min average)", "Formula", "Value"], rows);
+  } else {
+    el("p", { class: "sub", text: "No estimate right now: it needs at least one person waiting." }, box);
+  }
+  el("div", { class: "callout sub mt", text:
+    "This counts treatment slots in use, not people on shift. A clinician often handles several patients at once (for example while waiting on tests), " +
+    "and triage and admin staff aren't counted, so read it as \"capacity in use\". It's most reliable when the queue is steady and several people are waiting. " +
+    "A sudden drop in patients seen per hour while the queue grows usually means fewer clinicians or more complex cases." }, box);
+}
+
+function renderCompare() {
+  const cs = state.latest?.centres || [];
+  const minTotal = Math.min(...cs.filter((c) => c.type === "WIC" && c.total != null).map((c) => c.total));
+  table($("compare"), ["Centre", "Wait", "People waiting", "Per person", "Treatment", "Total", "Seen / hour", "Treating at once", "Updated"],
+    cs.map((c) => ({
+      selected: c.id === state.centre,
+      onClick: () => selectCentre(c.id),
+      cells: [
+        (() => { const s = el("span", { text: c.name }); if (c.type === "WIC" && c.total === minTotal) { s.append(" "); s.appendChild(Object.assign(el("span", { class: "badge" }), { textContent: "shortest" })); } return s; })(),
+        fmtMin(c.wait), fmtNum(c.queue), c.per_person != null ? `${fmtNum(c.per_person, 1)} min` : "–",
+        fmtMin(c.treat), fmtMin(c.total), fmtNum(c.per_hour, 1), fmtNum(c.in_treatment, 1), fmtTime(c.t),
+      ],
+    })));
+}
+
+function renderTables() {
+  const recent = state.hist.slice(-30).reverse();
+  table($("recent-table"), ["Reading", "Wait", "People", "Per person", "Total", "Treating"],
+    recent.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, state.range > 48 ? 1 : 0), p.per_person != null ? fmtNum(p.per_person, 1) : "–", fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
+  const fc = (state.fc?.points || []).slice(1);
+  table($("forecast-table"), ["Forecast", "Wait", "People", "Per person", "Total", "Treating"],
+    fc.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, 1), p.per_person != null ? fmtNum(p.per_person, 1) : "–", fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
+}
+
+async function loadProfile() {
+  const p = await getJSON(`/api/profile?centre=${state.centre}&dow=${state.dow}`);
+  const withData = p.hours.filter((h) => h.wait != null).length;
+  $("profile-note").textContent = p.days
+    ? `Based on ${p.days} day${p.days === 1 ? "" : "s"} of recorded history. The darker bar is the current hour. Gets more reliable as history builds up.`
+    : "No history yet. This fills in as the watcher keeps running.";
+  if (withData) columnChart($("chart-profile"), p.hours, css("--s-wait"));
+  else $("chart-profile").querySelectorAll("svg").forEach((s) => s.remove());
+  table($("profile-table"), ["Hour", "Avg wait", "People waiting", "Per person", "Seen / hour", "Treating at once", "Days"],
+    p.hours.filter((h) => h.wait != null).map((h) => ({ cells: [hourLabel(h.hour), fmtMin(h.wait), fmtNum(h.queue, 1), h.per_person != null ? `${fmtNum(h.per_person, 1)} min` : "–", fmtNum(h.per_hour, 1), fmtNum(h.in_treatment, 1), h.n] })));
+}
+
+// ---------- data
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+
+function renderStatus() {
+  const L = state.latest, s = L?.status;
+  const box = $("status"); box.replaceChildren();
+  if (!s) return;
+  el("span", { class: "status-dot" + (s.last_error ? " bad" : "") }, box);
+  const now = Date.now() / 1000;
+  let txt = s.last_error ? `Last check failed: ${s.last_error}` : `Checked ${s.last_poll ? ago(s.last_poll) : "–"}`;
+  if (s.next_poll) txt += ` · next in ${Math.max(0, Math.round(s.next_poll - now))} s`;
+  if (L.history_since) txt += ` · history since ${fmtDay(L.history_since)} (${L.readings.toLocaleString()} readings)`;
+  if (state.fc) txt += state.fc.method === "pattern"
+    ? ` · forecast uses ${state.fc.history_days} past day${state.fc.history_days === 1 ? "" : "s"}`
+    : " · forecast: recent trend only until a full day is recorded";
+  box.append(txt);
+}
+
+async function refreshLatest() {
+  try {
+    state.latest = await getJSON("/api/latest");
+  } catch (e) { $("status").textContent = "Can't reach the local server. Is server.py running?"; return; }
+  const sel = $("centre");
+  if (!sel.options.length && state.latest.centres.length) {
+    for (const type of ["WIC", "ED"]) {
+      const og = el("optgroup", { label: type === "WIC" ? "Walk-in centres" : "Emergency departments" }, sel);
+      state.latest.centres.filter((c) => c.type === type).forEach((c) => el("option", { value: c.id, text: c.name }, og));
+    }
+    if (!state.latest.centres.some((c) => c.id === state.centre)) state.centre = state.latest.centres[0].id;
+    sel.value = state.centre;
+  }
+  const c = state.latest.centres.find((x) => x.id === state.centre);
+  if (c && c.t !== state.lastSeenTs) { state.lastSeenTs = c.t; await refreshSeries(); }
+  renderTiles(); renderBreakdown(); renderStaffExplain(); renderCompare(); renderStatus();
+}
+
+async function refreshSeries() {
+  ["chart-wait", "chart-queue", "chart-pp", "chart-staff"].forEach((id) => $(id).classList.add("loading"));
+  const [hist, fc] = await Promise.all([
+    getJSON(`/api/history?centre=${state.centre}&hours=${state.range}`),
+    getJSON(`/api/forecast?centre=${state.centre}&hours=${state.horizon}`),
+  ]);
+  state.hist = hist; state.fc = fc;
+  renderCharts(); renderTables(); renderTiles(); renderBreakdown(); renderStatus();
+}
+
+function selectCentre(id) {
+  state.centre = id; localStorage.setItem("centre", id); $("centre").value = id; state.lastSeenTs = null;
+  refreshLatest(); loadProfile();
+}
+
+$("centre").addEventListener("change", (e) => selectCentre(e.target.value));
+$("range").value = state.range;
+$("horizon").value = state.horizon;
+$("range").addEventListener("change", (e) => { state.range = +e.target.value; localStorage.setItem("range", state.range); refreshSeries(); });
+$("horizon").addEventListener("change", (e) => { state.horizon = +e.target.value; localStorage.setItem("horizon", state.horizon); refreshSeries(); });
+$("dow").addEventListener("change", (e) => { state.dow = e.target.value; loadProfile(); });
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { renderCharts(); loadProfile(); }, 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { renderCharts(); loadProfile(); });
+
+refreshLatest().then(loadProfile);
+setInterval(refreshLatest, 15000);           // cheap: local server only
+setInterval(renderStatus, 1000);             // keep "checked x s ago" ticking
+setInterval(loadProfile, 10 * 60 * 1000);
+setInterval(() => { if (state.hist.length) refreshSeries(); }, 5 * 60 * 1000);  // slide the window even if feed is static
+</script>
+</body>
+</html>

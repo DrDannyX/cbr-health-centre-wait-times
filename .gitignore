@@ -1,0 +1,13 @@
+# Recorded wait-time history (SQLite database + journal files)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
