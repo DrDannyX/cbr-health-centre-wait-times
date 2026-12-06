@@ -34,6 +34,11 @@ SLOT_MIN = 15            # forecast / profile granularity (minutes)
 PROFILE_DAYS = 56        # how much history feeds the "typical day" pattern
 DECAY_MIN = 90           # how fast today's deviation from the pattern fades (minutes)
 SMOOTH_MIN = 30          # window for the staffing estimate (queue and wait move out of step)
+STALE_MIN = 30           # a reading older than this isn't treated as "now"
+
+# Opening hours by centre type, local time as (open, close) minutes from midnight.
+# Walk-in centres: 7:30 am to 10 pm every day. Types not listed are open 24 hours.
+OPEN_HOURS = {"WIC": (7 * 60 + 30, 22 * 60)}
 
 status = {"started": time.time(), "last_poll": None, "last_ok": None,
           "last_error": None, "polls": 0, "new_rows": 0}
@@ -178,6 +183,60 @@ def add_staffing(rows, window=SMOOTH_MIN * 60):
     return rows
 
 
+def centre_type(cid):
+    with db() as c:
+        r = c.execute("SELECT type FROM centres WHERE id=?", (cid,)).fetchone()
+    return r[0] if r else None
+
+
+def is_open(ctype, dt):
+    hrs = OPEN_HOURS.get(ctype)
+    if not hrs:
+        return True
+    m = dt.hour * 60 + dt.minute
+    return hrs[0] <= m < hrs[1]
+
+
+def at_minutes(day_dt, minutes):
+    """Local datetime for `minutes` past midnight on day_dt's date."""
+    d = datetime(day_dt.year, day_dt.month, day_dt.day, tzinfo=TZ)
+    return d + timedelta(minutes=minutes)
+
+
+def opening_info(ctype, now_dt):
+    hrs = OPEN_HOURS.get(ctype)
+    if not hrs:
+        return {"open": True, "opens_at": None, "closes_at": None, "hours": None}
+    o, cl = hrs
+    m = now_dt.hour * 60 + now_dt.minute
+    info = {"open": o <= m < cl, "opens_at": None, "closes_at": None,
+            "hours": {"open": o, "close": cl}}
+    if m < o:
+        info["opens_at"] = at_minutes(now_dt, o).timestamp()
+    elif m >= cl:
+        info["opens_at"] = at_minutes(now_dt + timedelta(days=1), o).timestamp()
+    else:
+        info["closes_at"] = at_minutes(now_dt, cl).timestamp()
+    return info
+
+
+def closed_spans(ctype, t0, t1):
+    """[(start, end), ...] epoch spans when this type of centre is closed, clipped to [t0, t1]."""
+    hrs = OPEN_HOURS.get(ctype)
+    if not hrs:
+        return []
+    o, cl = hrs
+    spans = []
+    day = datetime.fromtimestamp(t0, TZ) - timedelta(days=1)
+    while day.timestamp() <= t1 + 86400:
+        a = at_minutes(day, cl).timestamp()
+        b = at_minutes(day + timedelta(days=1), o).timestamp()
+        if b > t0 and a < t1:
+            spans.append((max(a, t0), min(b, t1)))
+        day += timedelta(days=1)
+    return spans
+
+
 def history(cid, hours):
     since = time.time() - hours * 3600
     with db() as c:
@@ -201,7 +260,7 @@ def history(cid, hours):
 _profile_cache = {}
 
 
-def profile(cid):
+def profile(cid, ctype=None):
     """Typical pattern from past days.
 
     Each calendar day contributes one mean per 15-min slot, so a day with many
@@ -219,6 +278,8 @@ def profile(cid):
     daily = {}
     for ts, w, tr, q in rows:
         d = datetime.fromtimestamp(ts, TZ)
+        if not is_open(ctype, d):
+            continue  # overnight readings would distort the pattern
         key = (d.date(), (d.hour * 60 + d.minute) // SLOT_MIN)
         acc = daily.setdefault(key, {"wait": [], "treat": [], "queue": []})
         for k, v in (("wait", w), ("treat", tr), ("queue", q)):
@@ -265,63 +326,83 @@ def trend_slope(points):
     return sum((t - mt) * (v - mv) for t, v in pts) / den * 60
 
 
-def forecast(cid, horizon_h=6):
-    """Forecast wait, treat, total and queue in 15-min steps.
+def forecast(cid, horizon_h=6, back_h=24):
+    """Forecast wait, treat, total and queue in 15-min steps from the actual time now.
 
-    current value -> pulled toward the typical value for that weekday/time
-    (decaying today's deviation with a ~90 min time constant). With no history
-    yet, falls back to a damped recent trend.
+    Fresh data while open: start from the latest reading and pull toward the typical value
+    for that weekday and time (today's gap from typical fades over ~90 min). With no
+    history yet, fall back to a damped recent trend.
+    Data older than STALE_MIN, or the centre is closed: the latest reading says nothing
+    about later, so use the typical pattern only.
+    Closed hours get no forecast, and the best time is only ever an open time.
     """
+    now = time.time()
+    now_dt = datetime.fromtimestamp(now, TZ)
+    ctype = centre_type(cid)
+    info = opening_info(ctype, now_dt)
+    base = {"now": now, "hours": info["hours"], "open": info["open"],
+            "opens_at": info["opens_at"], "closes_at": info["closes_at"],
+            "closed": closed_spans(ctype, now - back_h * 3600, now + horizon_h * 3600)}
     with db() as c:
         last = c.execute("SELECT MAX(source_ts) FROM readings WHERE centre_id=?",
                          (cid,)).fetchone()[0]
         if last is None:
-            return {"method": "none", "points": [], "history_days": 0}
+            return {**base, "method": "none", "points": [], "best": None, "history_days": 0,
+                    "stale": True, "last_ts": None}
         recent = c.execute(
             "SELECT source_ts, wait_min, treat_min, queue FROM readings "
             "WHERE centre_id=? AND source_ts>=? ORDER BY source_ts",
             (cid, last - 45 * 60)).fetchall()
     cur = recent[-1]
-    now_dt = datetime.fromtimestamp(cur[0], TZ)
-    prof = profile(cid)
+    stale = now - cur[0] > STALE_MIN * 60
+    use_current = not stale and info["open"]
+    prof = profile(cid, ctype)
     metrics = {"wait": 1, "treat": 2, "queue": 3}
-    current = {m: cur[i] for m, i in metrics.items()}
+    current = {m: (cur[i] if use_current else None) for m, i in metrics.items()}
     slopes = {m: trend_slope([(r[0], r[i]) for r in recent]) for m, i in metrics.items()}
+    anchor_dt = datetime.fromtimestamp(cur[0], TZ) if use_current else now_dt
 
-    # first slot boundary after the latest reading
     start = now_dt.replace(second=0, microsecond=0)
     start += timedelta(minutes=SLOT_MIN - start.minute % SLOT_MIN)
     steps = int(horizon_h * 60 / SLOT_MIN)
     used_pattern = False
-    out = [{"t": cur[0], **{m: current[m] for m in metrics},
-            "total": (current["wait"] or 0) + (current["treat"] or 0),
-            "lo": {}, "hi": {}}]
+    out = []
+    if use_current:
+        out.append({"t": cur[0], **current, "open": True, "current": True,
+                    "total": (current["wait"] or 0) + (current["treat"] or 0), "lo": {}, "hi": {}})
     for i in range(steps):
         dt = start + timedelta(minutes=SLOT_MIN * i)
-        h = (dt - now_dt).total_seconds() / 60          # minutes ahead
+        pt = {"t": dt.timestamp(), "open": is_open(ctype, dt), "lo": {}, "hi": {}}
+        h = (dt - anchor_dt).total_seconds() / 60       # minutes ahead
         w = math.exp(-h / DECAY_MIN)                    # weight on "now"
-        pt = {"t": dt.timestamp(), "lo": {}, "hi": {}}
         for m in metrics:
-            v0 = current[m]
-            if v0 is None:
-                pt[m] = None
+            pt[m] = None
+            if not pt["open"]:
                 continue
-            # damped trend: approaches slope * 30 min, never runs away
-            trend_now = v0 + slopes[m] * 30 * (1 - math.exp(-h / 30))
+            v0 = current[m]
             b_t = baseline(prof, m, dt)
-            b_0 = baseline(prof, m, now_dt)
-            if b_t and b_0:
+            if v0 is None:                              # pattern only
+                if not b_t:
+                    continue
                 used_pattern = True
-                f = b_t[0] + (v0 - b_0[0]) * w
-            elif b_t:
-                used_pattern = True
-                f = w * trend_now + (1 - w) * b_t[0]
+                f = b_t[0]
+                spread = b_t[1] if b_t[1] else max(f, 5) * 0.25
             else:
-                f = trend_now
+                # damped trend: approaches slope * 30 min, never runs away
+                trend_now = v0 + slopes[m] * 30 * (1 - math.exp(-h / 30))
+                b_0 = baseline(prof, m, anchor_dt)
+                if b_t and b_0:
+                    used_pattern = True
+                    f = b_t[0] + (v0 - b_0[0]) * w
+                elif b_t:
+                    used_pattern = True
+                    f = w * trend_now + (1 - w) * b_t[0]
+                else:
+                    f = trend_now
+                # likely range: day-to-day spread of the pattern, else grows with horizon
+                sd = b_t[1] if b_t and b_t[1] else None
+                spread = (sd * math.sqrt(1 - w * w)) if sd else max(f, 5) * 0.12 * math.sqrt(max(h, 0) / 60)
             f = max(0.0, f)
-            # likely range: day-to-day spread of the pattern, else grows with horizon
-            sd = (b_t[1] if b_t and b_t[1] else None)
-            spread = (sd * math.sqrt(1 - w * w)) if sd else max(f, 5) * 0.12 * math.sqrt(h / 60)
             pt[m] = round(f, 2)
             pt["lo"][m] = round(max(0.0, f - spread), 2)
             pt["hi"][m] = round(f + spread, 2)
@@ -335,15 +416,16 @@ def forecast(cid, horizon_h=6):
     for pt in out:
         pt["per_person"] = per_person(pt.get("wait"), pt.get("queue"))
         pt["per_hour"], pt["in_treatment"] = staffing(pt.get("queue"), pt.get("wait"), pt.get("treat"))
-    best = min((p for p in out[1:] if p.get("total") is not None),
+    best = min((p for p in out if not p.get("current") and p["open"] and p.get("total") is not None),
                key=lambda p: p["total"], default=None)
-    return {"method": "pattern" if used_pattern else "trend",
-            "history_days": len(prof["days"]),
-            "points": out, "best": best}
+    method = "pattern" if used_pattern else ("trend" if any(p.get("total") for p in out) else "none")
+    return {**base, "method": method, "history_days": len(prof["days"]),
+            "points": out, "best": best, "stale": stale, "last_ts": cur[0]}
 
 
 def day_profile(cid, dow=None):
     """Average by hour of day (one value per past day per hour, then averaged)."""
+    ctype = centre_type(cid)
     since = time.time() - PROFILE_DAYS * 86400
     with db() as c:
         rows = c.execute(
@@ -352,7 +434,7 @@ def day_profile(cid, dow=None):
     daily = {}
     for ts, w, tr, q in rows:
         d = datetime.fromtimestamp(ts, TZ)
-        if dow is not None and d.weekday() != dow:
+        if (dow is not None and d.weekday() != dow) or not is_open(ctype, d):
             continue
         acc = daily.setdefault((d.date(), d.hour), [[], [], []])
         for lst, v in zip(acc, (w, tr, q)):
@@ -377,7 +459,8 @@ def day_profile(cid, dow=None):
         a = {k: avg(v) for k, v in hours[h].items()}
         a["per_hour"], a["in_treatment"] = staffing(a["queue"], a["wait"], a["treat"])
         out.append({"hour": h, **a, "n": len(hours[h]["wait"])})
-    return {"dow": dow, "days": len({d for d, _ in daily}), "hours": out}
+    return {"dow": dow, "days": len({d for d, _ in daily}), "hours": out,
+            "open_hours": OPEN_HOURS.get(ctype)}
 
 
 def latest_all():
@@ -391,7 +474,14 @@ def latest_all():
             "SELECT AVG(queue), AVG(wait_min), AVG(treat_min) FROM readings "
             "WHERE centre_id=? AND source_ts>?", (r["centre_id"], r["source_ts"] - SMOOTH_MIN * 60)
         ).fetchone()) for r in rows}
+    now = time.time()
+    now_dt = datetime.fromtimestamp(now, TZ)
+    info = {r["centre_id"]: opening_info(r["type"], now_dt) for r in rows}
     return {"centres": [{"id": r["centre_id"], "name": r["name"], "type": r["type"],
+                         "open": info[r["centre_id"]]["open"],
+                         "opens_at": info[r["centre_id"]]["opens_at"],
+                         "closes_at": info[r["centre_id"]]["closes_at"],
+                         "stale": now - r["source_ts"] > STALE_MIN * 60,
                          "t": r["source_ts"], "wait": r["wait_min"], "treat": r["treat_min"],
                          "total": r["total_min"], "queue": r["queue"],
                          "per_person": per_person(r["wait_min"], r["queue"]),
@@ -426,12 +516,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif u.path == "/favicon.svg":
+                body = (STATIC / "favicon.svg").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
             elif u.path == "/api/latest":
                 self.send_json(latest_all())
             elif u.path == "/api/history":
                 self.send_json(history(q["centre"], float(q.get("hours", 24))))
             elif u.path == "/api/forecast":
-                self.send_json(forecast(q["centre"], float(q.get("hours", 6))))
+                self.send_json(forecast(q["centre"], float(q.get("hours", 6)), float(q.get("back", 24))))
             elif u.path == "/api/profile":
                 dow = q.get("dow")
                 self.send_json(day_profile(q["centre"], int(dow) if dow not in (None, "") else None))

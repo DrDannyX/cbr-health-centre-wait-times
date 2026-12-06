@@ -3,199 +3,303 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Canberra walk-in centre wait times</title>
+<title>CBR walk-in wait times</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#008a5c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
+/* VOICE work: a live dashboard to decide when and where to go
+   IDEA a pharmacy label / medicine box: flat emerald and pink blocks, black type, exact rules
+   PICTURE the wait-time chart, history running into the dashed forecast, best time marked in pink
+   COLOUR white ground, emerald #008a5c lead, pale pink #ffd6e0 block, claret-pink #d6336c accent, black ink; night #04140d
+   TYPE Schibsted Grotesk 800 for figures and titles, Schibsted Grotesk 400/500 for text
+   LAYOUT laptop: emerald band (centre, finding, figures) then chart 2/3 + pink panel 1/3; phone: band, chart, panel, stacked */
 :root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface-1: #ffffff;
-  --text-primary: #191919; --text-secondary: #666666;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-  --wash: rgba(11,11,11,0.04);
-  --s-wait: #257de0; --s-total: #f47230; --s-queue: #00b894; --s-pp: #f2a600; --s-treat: #ee7fac; --s-staff: #008a17;
-  --good: #0aac23; --good-text: #006c10;
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #04140d);
+  --ink: light-dark(#0b0b0b, #e9f4ee);
+  --muted: light-dark(#5a615d, #98ada2);
+  --rule: light-dark(#e7eae8, #163024);
+  --axis: light-dark(#b8bfbb, #355343);
+  --panel: light-dark(#f5f7f6, #08201a);
+  --em: light-dark(#008a5c, #0b5c3f);
+  --em-ink: #ffffff;
+  --em-soft: light-dark(rgba(255,255,255,.78), rgba(233,244,238,.72));
+  --lead: light-dark(#008a5c, #2fd391);
+  --quiet: light-dark(#8a918d, #7d9488);
+  --pink: light-dark(#ffd6e0, #3d1a26);
+  --pink-ink: light-dark(#0b0b0b, #ffe3ea);
+  --treat: light-dark(#ff9fb8, #b8466b);
+  --accent: light-dark(#d6336c, #ff7aa2);
+  --bad: #dc3c3d;
+  --shadow: light-dark(0 6px 24px rgba(0,0,0,.10), 0 6px 24px rgba(0,0,0,.5));
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919;
-    --text-primary: #efefef; --text-secondary: #9c9c9c;
-    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --wash: rgba(255,255,255,0.05);
-    --s-wait: #338ced; --s-total: #e76624; --s-queue: #00a888; --s-pp: #d28e05; --s-treat: #e24d8b; --s-staff: #0aac23;
-    --good: #0aac23; --good-text: #53c556;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--text-primary);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
-h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
-h2 { font-size: 15px; font-weight: 600; margin: 0; }
-.sub { color: var(--text-secondary); font-size: 13px; }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; align-items: end; margin-bottom: 16px; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; }
-.filters label { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px; align-items: center; }
-select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: 6px; padding: 5px 8px; }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-.grid { display: grid; gap: 16px; }
-.tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 16px; }
-.tile .label { color: var(--text-secondary); font-size: 13px; }
-.tile .value { white-space: nowrap; font-size: 26px; font-weight: 600; line-height: 1.2; margin-top: 2px; }
-.tile .note { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
-.hero { grid-column: span 2; }
-.hero .value { font-size: 48px; white-space: nowrap; }
-.two { grid-template-columns: 1fr 1fr; }
-@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
-.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: max(4vw, 16px); padding-right: max(4vw, 16px); }
+h1, h2, h3 { margin: 0; letter-spacing: -.02em; line-height: 1.1; }
+h2 { font-size: 19px; font-weight: 800; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- top band */
+.top { background: var(--em); color: var(--em-ink); padding: 18px 0 28px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 8px 20px; flex-wrap: wrap; font-size: 14px; color: var(--em-soft); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--em-ink); font-weight: 600; }
+.brand img { width: 26px; height: 26px; border-radius: 6px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7dffc4; margin-right: 7px; vertical-align: 1px; box-shadow: 0 0 0 3px rgba(125,255,196,.22); }
+.dot.bad { background: #ff8a8a; box-shadow: 0 0 0 3px rgba(255,138,138,.25); }
+.headline { margin-top: 26px; display: grid; gap: 10px; }
+.centre-pick { position: relative; display: inline-flex; align-items: center; justify-self: start; max-width: 100%; }
+.centre-pick select { appearance: none; -webkit-appearance: none; font: 800 clamp(24px, 6.2vw, 50px)/1.05 "Schibsted Grotesk", system-ui, sans-serif; letter-spacing: -.025em;
+  color: var(--em-ink); background: transparent; border: 0; padding: 0 34px 4px 0; cursor: pointer; max-width: 100%; text-overflow: ellipsis;
+  border-bottom: 2px solid rgba(255,255,255,.35); border-radius: 0; }
+.centre-pick select:hover, .centre-pick select:focus-visible { border-bottom-color: #fff; outline: none; }
+.centre-pick select option, .centre-pick select optgroup { color: #0b0b0b; background: #fff; font-size: 16px; font-weight: 500; }
+.centre-pick::after { content: ""; position: absolute; right: 8px; top: 50%; width: 13px; height: 13px; margin-top: -10px; border-right: 3px solid #fff; border-bottom: 3px solid #fff; transform: rotate(45deg); pointer-events: none; }
+.finding { font-size: clamp(17px, 1.7vw, 20px); max-width: 62ch; color: var(--em-ink); }
+.finding b { font-weight: 800; }
+.figs { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); border-top: 1px solid rgba(255,255,255,.28); }
+.fig-n { padding: 14px 16px 0 0; }
+.fig-n + .fig-n { padding-left: 16px; border-left: 1px solid rgba(255,255,255,.28); }
+.fig-n dt { font-size: 14px; color: var(--em-soft); }
+.fig-n dd { margin: 2px 0 0; font-weight: 800; font-size: clamp(26px, 2.6vw, 34px); letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; }
+.fig-n dd small { font-size: .55em; font-weight: 600; margin-left: 3px; letter-spacing: 0; }
+.fig-n .lead { font-size: clamp(44px, 5vw, 64px); }
+.fig-n .note { font-size: 13px; color: var(--em-soft); margin-top: 2px; }
+.figs.old dd { opacity: .55; }
+.notice { display: inline-flex; align-items: center; gap: 8px; justify-self: start; background: var(--pink); color: var(--pink-ink); border-radius: 999px; padding: 4px 12px 4px 10px; font-size: 14px; font-weight: 600; }
+.notice::before { content: "!"; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; }
+.notice[hidden] { display: none; }
+.rank-row.off .track { opacity: .35; }
+.rank-row.off .tv { color: var(--muted); font-weight: 600; }
+.tag.off { background: var(--panel); color: var(--muted); }
+
+/* ---------- panels */
+main { padding: 28px 0 56px; }
+.grid { display: grid; gap: 20px; }
+.main-grid { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); align-items: stretch; }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.section { margin-top: 20px; }
+.panel { border: 1px solid var(--rule); border-radius: 14px; padding: 20px; background: var(--bg); }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 6px; }
+.panel-head p { margin-top: 4px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg-ctl { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; padding: 3px; background: var(--panel); }
+.seg-ctl button { font: 500 14px "Schibsted Grotesk", system-ui, sans-serif; color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 6px 11px; cursor: pointer; min-height: 32px; }
+.seg-ctl button:hover { color: var(--ink); }
+.seg-ctl button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); font-weight: 600; }
+.seg-ctl button:focus-visible { outline: 2px solid var(--lead); outline-offset: 1px; }
+select.plain { font: 500 15px "Schibsted Grotesk", system-ui, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 999px; padding: 7px 12px; }
+.legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 4px 0 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.key { display: inline-block; width: 14px; height: 0; border-top: 2px solid currentColor; }
+.key { display: inline-block; width: 16px; height: 0; border-top: 2.5px solid currentColor; border-radius: 2px; }
 .key.dash { border-top-style: dashed; }
-.key.box { width: 10px; height: 10px; border: 0; border-radius: 2px; }
+.key.box { width: 11px; height: 11px; border: 0; border-radius: 3px; }
+.key.ring { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--accent); }
+
+/* charts */
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; overflow: visible; }
-.chart.loading { opacity: .55; transition: opacity .2s; }
-.tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.tooltip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
-  white-space: nowrap; z-index: 5; display: none; }
-.tooltip .tt-title { color: var(--text-secondary); margin-bottom: 4px; }
-.tooltip .row { display: flex; align-items: center; gap: 6px; }
-.tooltip .row b { font-weight: 600; min-width: 44px; }
-.tooltip .row span:last-child { color: var(--text-secondary); }
-.seg { display: flex; gap: 2px; height: 28px; margin: 10px 0 8px; }
-.seg div { border-radius: 4px; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; padding-left: 8px; min-width: 0; white-space: nowrap; overflow: visible; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
-th:first-child, td:first-child { text-align: left; }
-th { color: var(--text-secondary); font-weight: 500; }
+.chart.loading { opacity: .5; transition: opacity .2s; }
+.chart svg text { font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+.tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.anno { fill: var(--ink); font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+.tooltip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; padding: 9px 11px; font-size: 13px;
+  box-shadow: var(--shadow); white-space: nowrap; z-index: 5; display: none; }
+.tooltip .tt-title { color: var(--muted); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 7px; }
+.tooltip .row b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tooltip .row span:last-child { color: var(--muted); }
+
+/* pink side panel */
+.side { display: grid; grid-template-rows: auto 1fr; border-radius: 14px; overflow: hidden; border: 1px solid var(--rule); }
+.best { background: var(--pink); color: var(--pink-ink); padding: 20px; }
+.best h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.best .when { font-weight: 800; font-size: clamp(40px, 4.4vw, 56px); letter-spacing: -.03em; line-height: 1; margin: 6px 0 6px; white-space: nowrap; }
+.best p { font-size: 15px; }
+.rank { padding: 18px 20px 20px; display: grid; align-content: start; gap: 4px; }
+.rank h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+.rank h2 span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.rank-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; padding: 8px 8px; margin: 0 -8px; border-radius: 8px;
+  background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.rank-row:hover { background: var(--panel); }
+.rank-row:focus-visible { outline: 2px solid var(--lead); }
+.rank-row[aria-current="true"] { background: var(--panel); box-shadow: inset 3px 0 0 var(--lead); }
+.rank-row .nm { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-row .tv { font-weight: 800; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rank-row .track { grid-column: 1 / -1; display: flex; gap: 2px; height: 8px; }
+.rank-row .track i { display: block; height: 100%; border-radius: 4px; }
+.rank-row .sub { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+
+/* breakdown */
+.split { display: flex; gap: 2px; height: 34px; margin: 14px 0 8px; }
+.split div { border-radius: 6px; display: flex; align-items: center; padding: 0 10px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.callout { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin-top: 14px; font-size: 15px; }
+.formula { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 14px; margin-top: 12px; font-size: 15px; }
+.formula > div { padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.formula .v { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.formula .f { color: var(--muted); }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
 tbody tr.clickable { cursor: pointer; }
-tbody tr.clickable:hover { background: var(--wash); }
-tr.selected td:first-child { font-weight: 600; }
-.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--good-text); font-weight: 500; }
-.badge::before { content: "✓"; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--good); color: #fff; font-size: 10px; }
-details { margin-top: 10px; }
-summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
-.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; vertical-align: middle; }
-.status-dot.bad { background: #dc3c3d; }
-.empty { color: var(--text-secondary); padding: 40px 0; text-align: center; }
-.callout { border-left: 3px solid var(--s-wait); padding: 4px 0 4px 12px; margin-top: 8px; }
-.mt { margin-top: 16px; }
+tbody tr.clickable:hover { background: var(--panel); }
+tr.selected td:first-child { font-weight: 700; box-shadow: inset 3px 0 0 var(--lead); }
+.tag { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--pink-ink); background: var(--pink); border-radius: 999px; padding: 1px 8px; vertical-align: 1px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+summary:hover { color: var(--ink); }
+footer { border-top: 1px solid var(--rule); padding: 20px 0 32px; font-size: 14px; color: var(--muted); }
+footer a { color: inherit; }
+
+@media (max-width: 980px) {
+  .main-grid { grid-template-columns: minmax(0, 1fr); }
+  .side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto; }
+  .three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .three > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 680px) {
+  .two, .three, .side { grid-template-columns: minmax(0, 1fr); }
+  .three > :last-child { grid-column: auto; }
+  .fig-n { padding: 12px 10px 0 0 !important; border-left: 0 !important; }
+  .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figs .fig-n:first-child { grid-column: 1 / -1; }
+  .panel { padding: 16px; }
+  table { font-size: 13px; }
+  th, td { padding: 7px 5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1>Canberra walk-in centre wait times</h1>
-      <div class="sub">Live from Canberra Health Services, checked every 50–60 s and kept as history on this machine.</div>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <div class="brand"><img src="/favicon.svg" alt=""><span>Canberra walk-in wait times</span></div>
+      <div id="status">Connecting…</div>
     </div>
-    <div class="sub" id="status">Connecting…</div>
-  </header>
-
-  <div class="filters">
-    <label>Centre <select id="centre"></select></label>
-    <label>History <select id="range">
-      <option value="6">Last 6 hours</option>
-      <option value="24" selected>Last 24 hours</option>
-      <option value="72">Last 3 days</option>
-      <option value="168">Last 7 days</option>
-      <option value="720">Last 30 days</option>
-    </select></label>
-    <label>Forecast <select id="horizon">
-      <option value="3">Next 3 hours</option>
-      <option value="6" selected>Next 6 hours</option>
-      <option value="12">Next 12 hours</option>
-    </select></label>
+    <div class="headline">
+      <label class="centre-pick" title="Choose a centre"><select id="centre" aria-label="Centre"></select></label>
+      <p class="finding" id="finding">Loading the latest wait times…</p>
+      <div class="notice" id="notice" hidden></div>
+    </div>
+    <dl class="figs" id="figs"></dl>
   </div>
+</header>
 
-  <section class="grid tiles" id="tiles"></section>
-
-  <section class="grid two">
-    <div class="card">
-      <div class="card-head">
-        <h2>Wait time: history and forecast</h2>
-        <div class="legend">
-          <span style="color:var(--s-wait)"><i class="key"></i><span style="color:var(--text-secondary)">Wait to be seen</span></span>
-          <span style="color:var(--s-total)"><i class="key"></i><span style="color:var(--text-secondary)">Total (wait + treatment)</span></span>
-          <span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span>
+<main class="wrap">
+  <section class="grid main-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 id="main-title">Wait time</h2>
+          <div class="legend">
+            <span style="color:var(--lead)"><i class="key"></i><span class="muted">Wait to be seen</span></span>
+            <span style="color:var(--quiet)"><i class="key"></i><span class="muted">Total, with treatment</span></span>
+            <span class="muted"><i class="key dash"></i>Forecast and likely range</span>
+            <span class="muted"><i class="key ring"></i>Best time</span>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="seg-ctl" id="range" role="group" aria-label="History range"></div>
+          <div class="seg-ctl" id="horizon" role="group" aria-label="Forecast horizon"></div>
         </div>
       </div>
       <div class="chart" id="chart-wait"></div>
     </div>
-    <div class="card">
-      <div class="card-head">
-        <h2>People waiting: history and forecast</h2>
-        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
-      </div>
+    <aside class="side">
+      <div class="best" id="best"></div>
+      <div class="rank" id="rank"></div>
+    </aside>
+  </section>
+
+  <section class="grid three section">
+    <div class="panel">
+      <h2>People waiting</h2>
+      <p class="muted small">Waiting to start treatment</p>
       <div class="chart" id="chart-queue"></div>
     </div>
-  </section>
-
-  <section class="grid two mt">
-    <div class="card">
-      <div class="card-head">
-        <h2>Average wait per person in the queue</h2>
-        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
-      </div>
-      <div class="sub">Wait time ÷ people waiting, in minutes. Roughly how much each person ahead of you adds.</div>
+    <div class="panel">
+      <h2>Wait per person</h2>
+      <p class="muted small">Wait ÷ people waiting, in minutes</p>
       <div class="chart" id="chart-pp"></div>
     </div>
-    <div class="card" id="breakdown"></div>
-  </section>
-
-  <section class="grid two mt">
-    <div class="card">
-      <div class="card-head">
-        <h2>Estimated patients being treated at once</h2>
-        <div class="legend"><span style="color:var(--text-secondary)"><i class="key dash"></i>Forecast</span></div>
-      </div>
-      <div class="sub">An estimate of busy clinicians, from treatment time ÷ wait per person, averaged over 30 min.</div>
+    <div class="panel">
+      <h2>Treated at once</h2>
+      <p class="muted small">Estimated busy clinicians, 30 min average</p>
       <div class="chart" id="chart-staff"></div>
     </div>
-    <div class="card" id="staff-explain"></div>
   </section>
 
-  <section class="card mt">
-    <div class="card-head">
-      <h2>Typical day: average wait by hour</h2>
-      <label class="sub">Days <select id="dow">
+  <section class="grid two section">
+    <div class="panel" id="breakdown"></div>
+    <div class="panel" id="staff-explain"></div>
+  </section>
+
+  <section class="panel section">
+    <div class="panel-head">
+      <div>
+        <h2>A typical day at this centre</h2>
+        <p class="muted small" id="profile-note"></p>
+      </div>
+      <select class="plain" id="dow" aria-label="Which days">
         <option value="">All days</option>
         <option value="0">Mondays</option><option value="1">Tuesdays</option><option value="2">Wednesdays</option>
         <option value="3">Thursdays</option><option value="4">Fridays</option><option value="5">Saturdays</option>
         <option value="6">Sundays</option>
-      </select></label>
+      </select>
     </div>
-    <div class="sub" id="profile-note"></div>
     <div class="chart" id="chart-profile"></div>
-    <details><summary>Show as table</summary><div id="profile-table"></div></details>
+    <details><summary>Show as a table</summary><div class="scroll" id="profile-table"></div></details>
   </section>
 
-  <section class="card mt">
-    <div class="card-head"><h2>All centres right now</h2><span class="sub">Click a row to switch centre</span></div>
-    <div id="compare"></div>
-  </section>
-
-  <section class="card mt">
-    <details><summary>Recent readings and forecast as a table</summary>
-      <div class="grid two mt"><div id="recent-table"></div><div id="forecast-table"></div></div>
+  <section class="panel section">
+    <div class="panel-head">
+      <h2>All centres right now</h2>
+      <span class="muted small">Select a row to switch centre</span>
+    </div>
+    <div class="scroll" id="compare"></div>
+    <details><summary>Recent readings and forecast as tables</summary>
+      <div class="grid two section"><div class="scroll" id="recent-table"></div><div class="scroll" id="forecast-table"></div></div>
     </details>
   </section>
 </main>
 
+<footer>
+  <div class="wrap">
+    Data from <a href="https://www.canberrahealthservices.act.gov.au/services-and-clinics/services/walk-in-centres-wic" target="_blank" rel="noopener">Canberra Health Services</a>, checked every 50–60 seconds and kept on this computer in <code>data/history.db</code>.
+    Forecasts and staffing figures are estimates. In an emergency call 000.
+  </div>
+</footer>
+
 <script>
 "use strict";
+{
 const TZ = "Australia/Sydney";
 const $ = (id) => document.getElementById(id);
-const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+const color = (v) => { const p = document.createElement("i"); p.style.color = `var(${v})`; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
 const SVGNS = "http://www.w3.org/2000/svg";
+const RANGES = [[6, "6 h"], [24, "24 h"], [72, "3 d"], [168, "7 d"], [720, "30 d"]];
+const HORIZONS = [[3, "+3 h"], [6, "+6 h"], [12, "+12 h"]];
 
 const state = {
   centre: localStorage.getItem("centre") || "BELWIC",
   range: +(localStorage.getItem("range") || 24),
   horizon: +(localStorage.getItem("horizon") || 6),
-  dow: "", latest: null, hist: [], fc: null, lastSeenTs: null,
+  dow: "", latest: null, hist: [], fc: null, lastSeenTs: null, profile: null,
 };
 
 // ---------- formatting
@@ -204,6 +308,11 @@ const fmtMin = (m) => {
   m = Math.round(m);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+};
+const minParts = (m) => {
+  if (m == null || isNaN(m)) return ["–", ""];
+  m = Math.round(m);
+  return m < 60 ? [String(m), "min"] : [`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`, "h"];
 };
 const fmtNum = (v, d = 0) => v == null || isNaN(v) ? "–" : (+v).toFixed(d);
 const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString("en-AU", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
@@ -216,6 +325,8 @@ const ago = (t) => {
   return `${(s / 3600).toFixed(1)} h ago`;
 };
 const hourLabel = (h) => h === 0 ? "12am" : h < 12 ? `${h}am` : h === 12 ? "12pm" : `${h - 12}pm`;
+const shortName = (n) => n.replace(/ Walk-in Centre$/, "").replace(/^Inner North \(Dickson\)$/, "Dickson").replace(/ Emergency Department$/, " ED");
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function el(tag, attrs = {}, parent) {
   const isSvg = ["svg", "g", "path", "line", "rect", "text", "circle", "defs", "clipPath"].includes(tag);
@@ -242,16 +353,15 @@ function niceTicks(max, count = 4) {
 function timeTicks(t0, t1, width) {
   const span = t1 - t0, H = 3600;
   const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 168 * H];
-  const maxTicks = Math.max(2, Math.floor(width / 80));
+  const maxTicks = Math.max(2, Math.floor(width / 84));
   const step = steps.find((s) => span / s <= maxTicks) || 168 * H;
-  // align ticks to Canberra wall-clock boundaries (handles daylight saving)
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23",
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
     .formatToParts(new Date(t0 * 1000)).map((p) => [p.type, +p.value]));
   const off = -(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) / 1000 - Math.floor(t0));
   let t = Math.ceil((t0 - off) / step) * step + off;
   const out = [];
-  for (; t <= t1; t += step) out.push({ t, label: step >= 24 * H ? fmtDay(t) : fmtTime(t) });
+  for (; t <= t1; t += step) out.push({ t, label: step >= 24 * H ? fmtDay(t) : fmtTime(t).replace(":00", "") });
   return out;
 }
 
@@ -269,40 +379,53 @@ function showTip(container, x, y, title, rows) {
   }
   tip.style.display = "block";
   const cw = container.clientWidth, tw = tip.offsetWidth;
-  tip.style.left = Math.min(Math.max(0, x + 14), cw - tw) + "px";
-  if (x + 14 + tw > cw) tip.style.left = Math.max(0, x - tw - 14) + "px";
-  tip.style.top = Math.max(0, y - 10) + "px";
+  let left = x + 14;
+  if (left + tw > cw) left = x - tw - 14;
+  tip.style.left = Math.max(0, Math.min(left, cw - tw)) + "px";
+  tip.style.top = Math.max(0, y) + "px";
 }
 const hideTip = (c) => { const t = c.querySelector(".tooltip"); if (t) t.style.display = "none"; };
 
 // ---------- line chart (history solid, forecast dashed with likely-range wash)
 function lineChart(container, opts) {
-  const { series, t0, t1, nowT, fmt, gapSec = 1200, height = 240 } = opts;
-  container.querySelectorAll("svg").forEach((s) => s.remove());
+  const { series, t0, t1, nowT, fmt, gapSec = 1200, height = 230, mark } = opts;
+  container.querySelectorAll("svg, .empty").forEach((s) => s.remove());
   const W = container.clientWidth || 500, H = height;
-  const m = { l: 40, r: 12, t: 10, b: 26 };
+  const m = { l: 34, r: 10, t: fmt.unit ? 30 : 14, b: 26 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  let maxV = 0;
+  let maxV = 0, any = false;
   for (const s of series) {
-    for (const p of s.hist) if (p.v != null) maxV = Math.max(maxV, p.v);
+    for (const p of s.hist) if (p.v != null) { maxV = Math.max(maxV, p.v); any = true; }
     for (const p of s.fc || []) if (p.v != null) maxV = Math.max(maxV, p.hi ?? p.v);
   }
-  const { top, ticks } = niceTicks(maxV * 1.05);
+  const { top, ticks } = niceTicks(maxV * 1.08, H > 260 ? 5 : 4);
   const x = (t) => m.l + ((t - t0) / (t1 - t0)) * iw;
   const y = (v) => m.t + ih - (v / top) * ih;
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": opts.label || "" });
   container.prepend(svg);
+  const rule = color("--rule"), axis = color("--axis"), bg = color("--bg"), muted = color("--muted"), accent = color("--accent");
 
+  if (fmt.unit) el("text", { x: 0, y: 12, class: "tick", text: fmt.unit }, svg);
   for (const v of ticks) {
-    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid"), "stroke-width": 1 }, svg);
-    el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick", text: fmt.axis(v) }, svg);
+    if (v > 0) el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: rule, "stroke-width": 1 }, svg);
+    if (v > 0) el("text", { x: m.l - 7, y: y(v) + 4, "text-anchor": "end", class: "tick", text: fmt.axis(v) }, svg);
   }
-  for (const tk of timeTicks(t0, t1, iw)) {
+  el("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), stroke: axis, "stroke-width": 1 }, svg);
+  const tks = timeTicks(t0, t1, iw);
+  tks.forEach((tk, i) => {
+    if (W < 420 && i % 2) return;
     el("text", { x: x(tk.t), y: H - 6, "text-anchor": "middle", class: "tick", text: tk.label }, svg);
+  });
+  for (const [a, b] of opts.closed || []) {
+    const xa = x(Math.max(a, t0)), xb = x(Math.min(b, t1));
+    if (xb - xa < 1) continue;
+    el("rect", { x: xa, y: m.t, width: xb - xa, height: ih, fill: rule, "fill-opacity": 0.55 }, svg);
+    if (xb - xa > 52) el("text", { x: (xa + xb) / 2, y: m.t + ih - 8, "text-anchor": "middle", class: "tick", text: "Closed" }, svg);
   }
   if (nowT && nowT > t0 && nowT < t1) {
-    el("line", { x1: x(nowT), x2: x(nowT), y1: m.t, y2: m.t + ih, stroke: css("--axis"), "stroke-width": 1 }, svg);
-    el("text", { x: x(nowT) + 4, y: m.t + 10, class: "tick", text: "now" }, svg);
+    el("rect", { x: x(nowT), y: m.t, width: Math.max(0, W - m.r - x(nowT)), height: ih, fill: color("--panel") }, svg);
+    el("line", { x1: x(nowT), x2: x(nowT), y1: m.t, y2: m.t + ih, stroke: axis, "stroke-width": 1 }, svg);
+    el("text", { x: x(nowT) + 6, y: m.t + 12, class: "tick", text: "Now" }, svg);
   }
 
   const pathFor = (pts) => {
@@ -321,26 +444,40 @@ function lineChart(container, opts) {
 
   for (const s of series) {
     const fc = (s.fc || []).filter((p) => p.v != null);
-    if (fc.length > 1 && fc.some((p) => p.lo != null)) {
-      const up = fc.map((p) => `${x(p.t).toFixed(1)},${y(p.hi ?? p.v).toFixed(1)}`);
-      const dn = fc.slice().reverse().map((p) => `${x(p.t).toFixed(1)},${y(p.lo ?? p.v).toFixed(1)}`);
-      el("path", { d: "M" + up.join("L") + "L" + dn.join("L") + "Z", fill: s.color, "fill-opacity": 0.1 }, g);
+    const runs = []; let run = [];
+    for (const p of s.fc || []) { if (p.v == null) { if (run.length) runs.push(run); run = []; } else run.push(p); }
+    if (run.length) runs.push(run);
+    for (const r of runs) {
+      if (r.length < 2 || !r.some((p) => p.lo != null)) continue;
+      const up = r.map((p) => `${x(p.t).toFixed(1)},${y(p.hi ?? p.v).toFixed(1)}`);
+      const dn = r.slice().reverse().map((p) => `${x(p.t).toFixed(1)},${y(p.lo ?? p.v).toFixed(1)}`);
+      el("path", { d: "M" + up.join("L") + "L" + dn.join("L") + "Z", fill: s.color, "fill-opacity": 0.12 }, g);
     }
-    el("path", { d: pathFor(s.hist), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
-    if (fc.length > 1) el("path", { d: pathFor(fc), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": "5 4", "stroke-linecap": "round" }, g);
+    el("path", { d: pathFor(s.hist), fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+    if (fc.length > 1) el("path", { d: pathFor(fc), fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-dasharray": "5 4", "stroke-linecap": "round" }, g);
     const last = [...s.hist].reverse().find((p) => p.v != null);
-    if (last && last.t >= t0) el("circle", { cx: x(last.t), cy: y(last.v), r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+    if (last && last.t >= t0) el("circle", { cx: x(last.t), cy: y(last.v), r: 4.5, fill: s.color, stroke: bg, "stroke-width": 2 }, svg);
   }
+  if (mark && mark.v != null && mark.t > t0 && mark.t < t1) {
+    const mx = x(mark.t), my = y(mark.v);
+    el("circle", { cx: mx, cy: my, r: 6, fill: accent, stroke: bg, "stroke-width": 2.5 }, svg);
+    const right = mx < W - 150;
+    const ly = Math.min(m.t + ih - 10, my + 26);
+    el("line", { x1: mx, y1: my + 7, x2: mx, y2: ly - 13, stroke: accent, "stroke-width": 1.5 }, svg);
+    el("text", { x: right ? mx - 4 : mx + 4, y: ly, "text-anchor": right ? "start" : "end", class: "anno", text: mark.label }, svg);
+  }
+  if (!any) el("div", { class: "empty", text: "Collecting history…" }, container);
 
   // crosshair + tooltip
-  const hair = el("line", { y1: m.t, y2: m.t + ih, stroke: css("--text-secondary"), "stroke-width": 1, visibility: "hidden" }, svg);
-  const dots = series.map((s) => el("circle", { r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }, svg));
+  const hair = el("line", { y1: m.t, y2: m.t + ih, stroke: muted, "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = series.map((s) => el("circle", { r: 4.5, fill: s.color, stroke: bg, "stroke-width": 2, visibility: "hidden" }, svg));
   const hit = el("rect", { x: m.l, y: 0, width: iw, height: H, fill: "transparent", tabindex: 0 }, svg);
   const nearest = (pts, t) => {
     let best = null, bd = Infinity;
     for (const p of pts) { if (p.v == null) continue; const d = Math.abs(p.t - t); if (d < bd) { bd = d; best = p; } }
     return bd <= Math.max(gapSec, (t1 - t0) / 60) ? best : null;
   };
+  const leave = () => { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); hideTip(container); };
   const move = (px) => {
     const t = t0 + ((px - m.l) / iw) * (t1 - t0);
     const rows = []; let snapT = null;
@@ -354,56 +491,76 @@ function lineChart(container, opts) {
       if (inFc && p.lo != null) value += `  (${fmt.tip(p.lo)}–${fmt.tip(p.hi)})`;
       rows.push({ color: s.color, value, name: s.name + (inFc ? " forecast" : ""), dash: inFc });
     });
-    if (snapT == null) { hair.setAttribute("visibility", "hidden"); hideTip(container); return; }
+    if (snapT == null) { leave(); return; }
     hair.setAttribute("x1", x(snapT)); hair.setAttribute("x2", x(snapT)); hair.setAttribute("visibility", "visible");
     showTip(container, x(snapT) * container.clientWidth / W, m.t, fmtDT(snapT), rows);
   };
   hit.addEventListener("pointermove", (e) => { const r = svg.getBoundingClientRect(); move((e.clientX - r.left) * W / r.width); });
-  hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); hideTip(container); });
+  hit.addEventListener("pointerleave", leave);
   hit.addEventListener("focus", () => move(x(nowT || t1)));
-  hit.addEventListener("blur", () => hit.dispatchEvent(new Event("pointerleave")));
+  hit.addEventListener("blur", leave);
 }
 
 // ---------- column chart (typical day)
-function columnChart(container, hours, color) {
-  container.querySelectorAll("svg").forEach((s) => s.remove());
-  const W = container.clientWidth || 800, H = 220, m = { l: 40, r: 8, t: 10, b: 26 };
+function columnChart(container, hours, openHours) {
+  container.querySelectorAll("svg, .empty").forEach((s) => s.remove());
+  const W = container.clientWidth || 800, H = 240, m = { l: 34, r: 6, t: 32, b: 26 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const { top, ticks } = niceTicks(Math.max(...hours.map((h) => h.wait || 0)) * 1.05);
+  const { top, ticks } = niceTicks(Math.max(...hours.map((h) => h.wait || 0)) * 1.08);
   const y = (v) => m.t + ih - (v / top) * ih;
-  const band = iw / 24, bw = Math.min(24, band - 4);
+  const band = iw / 24, bw = Math.max(4, Math.min(26, band - 4));
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Average wait by hour of day" });
   container.prepend(svg);
+  const rule = color("--rule"), axis = color("--axis"), lead = color("--lead"), accent = color("--accent");
+  el("text", { x: 0, y: 12, class: "tick", text: "min" }, svg);
   for (const v of ticks) {
-    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid") }, svg);
-    el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick", text: v }, svg);
+    if (v === 0) continue;
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: rule }, svg);
+    el("text", { x: m.l - 7, y: y(v) + 4, "text-anchor": "end", class: "tick", text: v }, svg);
   }
-  const nowH = +new Date().toLocaleString("en-AU", { timeZone: TZ, hour: "numeric", hour12: false });
+  el("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), stroke: axis }, svg);
+  const nowH = +new Intl.DateTimeFormat("en-AU", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(new Date());
+  const every = W < 520 ? 4 : W < 900 ? 3 : 2;
+  if (openHours) {
+    const closedH = (hr) => hr * 60 + 60 <= openHours[0] || hr * 60 >= openHours[1];
+    let runStart = null;
+    for (let i = 0; i <= 24; i++) {
+      if (i < 24 && closedH(i)) { if (runStart == null) runStart = i; continue; }
+      if (runStart != null) {
+        const xa = m.l + band * runStart, xb = m.l + band * i;
+        el("rect", { x: xa, y: m.t, width: xb - xa, height: ih, fill: rule, "fill-opacity": 0.55 }, svg);
+        if (xb - xa > 52) el("text", { x: (xa + xb) / 2, y: m.t + ih - 8, "text-anchor": "middle", class: "tick", text: "Closed" }, svg);
+        runStart = null;
+      }
+    }
+  }
   hours.forEach((h, i) => {
     const cx = m.l + band * i + band / 2;
-    if (i % (W < 600 ? 3 : 2) === 0) el("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "tick", text: hourLabel(h.hour) }, svg);
+    if (i % every === 0) el("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "tick", text: hourLabel(h.hour) }, svg);
     if (h.wait == null) return;
-    const y0 = y(0), y1 = y(h.wait), hgt = Math.max(1, y0 - y1), r = Math.min(4, hgt);
+    const isNow = h.hour === nowH;
+    const y0 = y(0), y1 = y(h.wait), hgt = Math.max(1, y0 - y1), r = Math.min(4, hgt, bw / 2);
     const d = `M${cx - bw / 2},${y0}V${y1 + r}Q${cx - bw / 2},${y1} ${cx - bw / 2 + r},${y1}H${cx + bw / 2 - r}Q${cx + bw / 2},${y1} ${cx + bw / 2},${y1 + r}V${y0}Z`;
-    const bar = el("path", { d, fill: color, "fill-opacity": h.hour === nowH ? 1 : 0.75 }, svg);
+    const bar = el("path", { d, fill: isNow ? accent : lead, "fill-opacity": isNow ? 1 : 0.85 }, svg);
+    if (isNow) el("text", { x: cx, y: y1 - 6, "text-anchor": "middle", class: "anno", text: "Now" }, svg);
     const hitR = el("rect", { x: m.l + band * i, y: m.t, width: band, height: ih, fill: "transparent", tabindex: 0 }, svg);
     const show = () => {
-      bar.setAttribute("fill-opacity", 1);
-      showTip(container, cx * container.clientWidth / W, y1 - 20, `${hourLabel(h.hour)}–${hourLabel((h.hour + 1) % 24)}` + (h.hour === nowH ? " (this hour)" : ""), [
-        { color, value: fmtMin(h.wait), name: "avg wait" },
-        { color: css("--s-queue"), value: fmtNum(h.queue, 1), name: "people waiting" },
-        { color: css("--s-pp"), value: fmtNum(h.per_person, 1) + " min", name: "per person" },
-        { color: css("--s-staff"), value: fmtNum(h.in_treatment, 1), name: "treating at once (est.)" },
-        { color: css("--text-secondary"), value: String(h.n), name: h.n === 1 ? "day of data" : "days of data" },
+      bar.setAttribute("fill-opacity", 0.65);
+      showTip(container, cx * container.clientWidth / W, Math.max(0, y1 - 30), `${hourLabel(h.hour)}–${hourLabel((h.hour + 1) % 24)}` + (isNow ? ", this hour" : ""), [
+        { color: lead, value: fmtMin(h.wait), name: "average wait" },
+        { color: color("--muted"), value: fmtNum(h.queue, 1), name: "people waiting" },
+        { color: color("--muted"), value: fmtNum(h.per_person, 1) + " min", name: "per person" },
+        { color: color("--muted"), value: fmtNum(h.in_treatment, 1), name: "treated at once (est.)" },
+        { color: color("--muted"), value: String(h.n), name: h.n === 1 ? "day of data" : "days of data" },
       ]);
     };
-    const hide = () => { bar.setAttribute("fill-opacity", h.hour === nowH ? 1 : 0.75); hideTip(container); };
+    const hide = () => { bar.setAttribute("fill-opacity", isNow ? 1 : 0.85); hideTip(container); };
     hitR.addEventListener("pointerenter", show); hitR.addEventListener("focus", show);
     hitR.addEventListener("pointerleave", hide); hitR.addEventListener("blur", hide);
   });
 }
 
-function table(container, head, rows, opts = {}) {
+function table(container, head, rows) {
   container.replaceChildren();
   const t = el("table", {}, container), tr = el("tr", {}, el("thead", {}, t)), tb = el("tbody", {}, t);
   head.forEach((h) => el("th", { text: h }, tr));
@@ -413,36 +570,118 @@ function table(container, head, rows, opts = {}) {
       const td = el("td", {}, row);
       if (c instanceof Node) td.appendChild(c); else td.textContent = c;
     });
-    if (r.onClick) { row.classList.add("clickable"); row.addEventListener("click", r.onClick); }
+    if (r.onClick) { row.classList.add("clickable"); row.tabIndex = 0; row.addEventListener("click", r.onClick); row.addEventListener("keydown", (e) => { if (e.key === "Enter") r.onClick(); }); }
     if (r.selected) row.classList.add("selected");
   });
   return t;
 }
 
 // ---------- rendering
-function tile(parent, label, value, note, hero) {
-  const d = el("div", { class: "card tile" + (hero ? " hero" : "") }, parent);
-  el("div", { class: "label", text: label }, d);
-  el("div", { class: "value", text: value }, d);
-  if (note) { const n = el("div", { class: "note" }, d); if (note instanceof Node) n.appendChild(note); else n.textContent = note; }
+const current = () => state.latest?.centres.find((x) => x.id === state.centre);
+const wics = () => (state.latest?.centres || []).filter((c) => c.type === "WIC" && c.total != null);
+const live = (c) => c && c.open && !c.stale;
+const liveWics = () => wics().filter(live);
+const opensText = (ts) => {
+  if (!ts) return "";
+  const sameDay = fmtDay(ts) === fmtDay(Date.now() / 1000);
+  return `${fmtTime(ts)}${sameDay ? "" : " tomorrow"}`;
+};
+const ageText = (t) => { const s = Date.now() / 1000 - t; return s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} hours`; };
+
+function renderHeader() {
+  const c = current();
+  const figs = $("figs"); figs.replaceChildren();
+  if (!c) { $("finding").textContent = "No reading yet for this centre. The first one arrives within a minute."; return; }
+  document.title = `${fmtMin(c.wait)} · ${shortName(c.name)}`;
+  const fig = (label, [v, unit], note, lead) => {
+    const d = el("div", { class: "fig-n" }, figs);
+    el("dt", { text: label }, d);
+    const dd = el("dd", { class: lead ? "lead" : "" }, d);
+    dd.append(v); if (unit) el("small", { text: unit }, dd);
+    if (note) el("div", { class: "note", text: note }, d);
+  };
+  fig("Wait to be seen", minParts(c.wait), `updated ${ago(c.t)}`, true);
+  fig("People waiting", [fmtNum(c.queue), ""], c.per_hour != null ? `about ${fmtNum(c.per_hour, 0)} seen an hour` : "");
+  fig("Wait per person", [fmtNum(c.per_person, 1), c.per_person != null ? "min" : ""], "each person ahead adds");
+  fig("Treatment", minParts(c.treat), "time being treated");
+  fig("Total visit", minParts(c.total), "wait plus treatment");
+
+  // the finding, in one or two sentences
+  const f = $("finding"); f.replaceChildren();
+  const b = (t) => el("b", { text: t });
+  const best = state.fc?.best;
+  const notice = $("notice");
+  figs.classList.toggle("old", !live(c));
+  notice.hidden = true;
+  if (!c.open) {
+    f.append(b("Closed now."), " Opens at ", b(opensText(c.opens_at)), ". ");
+    if (best) f.append("On a typical day it's quietest around ", b(fmtTime(best.t)), ` (about ${fmtMin(best.total)} in total). `);
+    else f.append("A forecast for after opening needs a few days of history. ");
+    return;
+  }
+  if (c.stale) {
+    notice.hidden = false;
+    notice.textContent = `No update from Canberra Health for ${ageText(c.t)}. Figures are from ${fmtTime(c.t)}.`;
+    if (best) f.append("Based on the usual pattern, it's quietest around ", b(fmtTime(best.t)), ` (about ${fmtMin(best.total)} in total). `);
+    else f.append("Without recent data or enough history there's no forecast right now. ");
+    return;
+  }
+  f.append(b(fmtMin(c.wait)), " wait with ", b(plural(c.queue ?? 0, "person").replace("persons", "people")), " ahead. ");
+  if (best && best.total != null && c.total != null) {
+    const saving = Math.round(c.total - best.total);
+    if (saving >= 5) f.append("Forecast is quietest around ", b(fmtTime(best.t)), `, about ${saving} min shorter. `);
+    else f.append(`Not expected to get much shorter in the next ${state.horizon} hours. `);
+  }
+  if (c.closes_at && c.closes_at - Date.now() / 1000 < 2 * 3600) f.append("Closes at ", b(fmtTime(c.closes_at)), ". ");
+  if (c.type === "WIC") {
+    const quicker = liveWics().filter((o) => o.id !== c.id && o.total <= c.total - 10).sort((a, z) => a.total - z.total)[0];
+    if (quicker) f.append(b(shortName(quicker.name)), ` is ${Math.round(c.total - quicker.total)} min quicker right now.`);
+  }
 }
 
-function renderTiles() {
-  const c = state.latest?.centres.find((x) => x.id === state.centre);
-  const box = $("tiles"); box.replaceChildren();
-  if (!c) { el("div", { class: "empty", text: "No data yet for this centre. The first reading arrives within a minute." }, box); return; }
-  tile(box, "Wait to be seen", fmtMin(c.wait), `updated ${ago(c.t)}`, true);
-  tile(box, "People waiting", fmtNum(c.queue), c.per_hour != null ? `~${fmtNum(c.per_hour, 0)} seen per hour` : "waiting to start treatment");
-  tile(box, "Wait per person", c.per_person != null ? `${fmtNum(c.per_person, 1)} min` : "–", "wait ÷ people waiting");
-  tile(box, "Treatment time", fmtMin(c.treat), "average time being treated");
-  tile(box, "Total time", fmtMin(c.total), "wait + treatment");
-  const best = state.fc?.best;
-  if (best && best.total != null) {
-    const saving = c.total - best.total;
-    const note = saving >= 5 ? Object.assign(el("span", { class: "badge" }), { textContent: `~${Math.round(saving)} min less than now` })
-      : "now is about as good as it gets";
-    tile(box, `Best time in next ${state.horizon} h`, fmtTime(best.t), note);
+function renderSide() {
+  const c = current();
+  const best = $("best"); best.replaceChildren();
+  el("h2", { text: `Best time in the next ${state.horizon} hours` }, best);
+  const bp = state.fc?.best;
+  if (c && !c.open && !bp) {
+    const tomorrow = opensText(c.opens_at).endsWith("tomorrow");
+    best.firstChild.textContent = tomorrow ? "Closed now. Opens tomorrow at" : "Closed now. Opens at";
+    el("div", { class: "when", text: fmtTime(c.opens_at) }, best);
+    el("p", { text: "A forecast for after opening needs a few days of history." }, best);
+  } else if (bp && c && !live(c)) {
+    el("div", { class: "when", text: fmtTime(bp.t) }, best);
+    el("p", { text: `${c.open ? "No recent data, so this" : `Closed until ${opensText(c.opens_at)}. This`} uses the usual pattern: about ${fmtMin(bp.total)} in total.` }, best);
+  } else if (bp && c) {
+    const saving = Math.round(c.total - bp.total);
+    el("div", { class: "when", text: saving >= 5 ? fmtTime(bp.t) : "Now" }, best);
+    el("p", { text: saving >= 5
+      ? `Forecast total ${fmtMin(bp.total)}, about ${saving} min less than now.`
+      : `Forecast stays around ${fmtMin(c.total)} in total. Waiting won't save much.` }, best);
+  } else {
+    el("div", { class: "when", text: "–" }, best);
+    el("p", { text: c && c.stale ? "No recent data from Canberra Health, and not enough history for a pattern yet." : "Needs a few readings first." }, best);
   }
+
+  const rank = $("rank"); rank.replaceChildren();
+  const h = el("h2", { text: "Walk-in centres now" }, rank); el("span", { text: "total visit" }, h);
+  const list = wics().sort((a, z) => (live(z) - live(a)) || (a.total - z.total));
+  const max = Math.max(...list.map((o) => o.total), 1);
+  const lead = color("--lead"), treat = color("--treat");
+  list.forEach((o) => {
+    const row = el("button", { class: "rank-row" + (live(o) ? "" : " off"), type: "button", "aria-current": String(o.id === state.centre) }, rank);
+    el("span", { class: "nm", text: shortName(o.name) }, row);
+    el("span", { class: "tv", text: !o.open ? "Closed" : o.stale ? "No update" : fmtMin(o.total) }, row);
+    const tr = el("span", { class: "track" }, row);
+    el("i", { style: `width:${(o.wait / max) * 100}%;background:${lead}` }, tr);
+    el("i", { style: `width:${(o.treat / max) * 100}%;background:${treat}` }, tr);
+    el("span", { class: "sub", text: !o.open ? `Opens ${opensText(o.opens_at)}`
+      : o.stale ? `Last figures ${ageText(o.t)} old`
+      : `${fmtMin(o.wait)} wait · ${plural(o.queue ?? 0, "person").replace("persons", "people")} waiting` }, row);
+    row.addEventListener("click", () => selectCentre(o.id));
+  });
+  const lg = el("div", { class: "legend", style: "margin-top:6px" }, rank);
+  [["Wait", lead], ["Treatment", treat]].forEach(([n, col]) => { const s = el("span", {}, lg); el("i", { class: "key box", style: `background:${col}` }, s); s.append(n); });
 }
 
 function renderCharts() {
@@ -450,111 +689,104 @@ function renderCharts() {
   const t0 = now - state.range * 3600;
   const fcPts = state.fc?.points || [];
   const t1 = fcPts.length ? Math.max(now, fcPts[fcPts.length - 1].t) : now;
-  const nowT = fcPts.length ? fcPts[0].t : now;
+  const nowT = now;
+  const closed = state.fc?.closed || [];
   const gap = state.range > 48 ? Math.max(1200, state.range * 3600 / 800 * 3) : 1200;
   const h = state.hist;
   const mk = (key) => ({
     hist: h.map((p) => ({ t: p.t, v: p[key] })),
     fc: fcPts.map((p) => ({ t: p.t, v: p[key], lo: p.lo?.[key], hi: p.hi?.[key] })),
   });
-  const minFmt = { axis: (v) => v, tip: fmtMin };
-  lineChart($("chart-wait"), { t0, t1, nowT, gapSec: gap, fmt: minFmt, label: "Wait and total time, history and forecast",
+  const lead = color("--lead"), quiet = color("--quiet");
+  const rangeLabel = RANGES.find(([v]) => v === state.range)?.[1] || `${state.range} h`;
+  $("main-title").textContent = `Wait time, last ${rangeLabel.replace(" h", " hours").replace(" d", " days")} and next ${state.horizon} hours`;
+  const bp = state.fc?.best, c = current();
+  const mark = bp && c && (!live(c) || c.total - bp.total >= 5) ? { t: bp.t, v: bp.wait, label: `Best ${fmtTime(bp.t)}` } : null;
+  const wide = $("chart-wait").clientWidth > 600;
+  lineChart($("chart-wait"), { t0, t1, nowT, gapSec: gap, closed, height: wide ? 410 : 270, mark, label: "Wait and total time, history and forecast",
+    fmt: { axis: (v) => v, tip: fmtMin, unit: "min" },
     series: [
-      { name: "Wait", color: css("--s-wait"), ...mk("wait") },
-      { name: "Total", color: css("--s-total"), ...mk("total") },
+      { name: "Total", color: quiet, width: 1.5, ...mk("total") },
+      { name: "Wait", color: lead, width: 2.5, ...mk("wait") },
     ] });
-  lineChart($("chart-queue"), { t0, t1, nowT, gapSec: gap, label: "People waiting, history and forecast",
-    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, Number.isInteger(v) ? 0 : 1) },
-    series: [{ name: "People waiting", color: css("--s-queue"), ...mk("queue") }] });
-  lineChart($("chart-pp"), { t0, t1, nowT, gapSec: gap, label: "Wait per person, history and forecast",
-    fmt: { axis: (v) => v, tip: (v) => `${fmtNum(v, 1)} min` },
-    series: [{ name: "Per person", color: css("--s-pp"), ...mk("per_person") }] });
-  lineChart($("chart-staff"), { t0, t1, nowT, gapSec: gap, label: "Estimated patients being treated at once, history and forecast",
-    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, 1) },
-    series: [{ name: "Treating at once", color: css("--s-staff"), ...mk("in_treatment") }] });
-  for (const id of ["chart-wait", "chart-queue", "chart-pp", "chart-staff"]) {
-    $(id).classList.remove("loading");
-    if (!h.length) { const e = $(id).querySelector(".empty") || el("div", { class: "empty" }, $(id)); e.textContent = "Collecting history…"; }
-    else $(id).querySelector(".empty")?.remove();
-  }
+  const small = { t0, t1, nowT, gapSec: gap, height: 200, closed };
+  lineChart($("chart-queue"), { ...small, label: "People waiting, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, Number.isInteger(v) ? 0 : 1), unit: "people" },
+    series: [{ name: "People waiting", color: lead, ...mk("queue") }] });
+  lineChart($("chart-pp"), { ...small, label: "Wait per person, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => `${fmtNum(v, 1)} min`, unit: "min" },
+    series: [{ name: "Per person", color: lead, ...mk("per_person") }] });
+  lineChart($("chart-staff"), { ...small, label: "Estimated patients treated at once, history and forecast",
+    fmt: { axis: (v) => v, tip: (v) => fmtNum(v, 1), unit: "patients" },
+    series: [{ name: "Treated at once", color: lead, ...mk("in_treatment") }] });
+  ["chart-wait", "chart-queue", "chart-pp", "chart-staff"].forEach((id) => $(id).classList.remove("loading"));
 }
 
 function renderBreakdown() {
   const box = $("breakdown"); box.replaceChildren();
-  const c = state.latest?.centres.find((x) => x.id === state.centre);
-  const head = el("div", { class: "card-head" }, box);
-  el("h2", { text: "Where the time goes" }, head);
+  const c = current();
+  el("h2", { text: "Where the time goes" }, box);
   if (!c) return;
-  el("div", { class: "sub", text: `Total ${fmtMin(c.total)} at ${c.name}` }, box);
-  const seg = el("div", { class: "seg", role: "img", "aria-label": `Wait ${fmtMin(c.wait)}, treatment ${fmtMin(c.treat)}` }, box);
+  el("p", { class: "muted small", style: "margin-top:4px", text: `A ${fmtMin(c.total)} visit at ${shortName(c.name)} right now` }, box);
+  const seg = el("div", { class: "split", role: "img", "aria-label": `Wait ${fmtMin(c.wait)}, treatment ${fmtMin(c.treat)}` }, box);
   const tot = (c.wait || 0) + (c.treat || 0) || 1;
-  [["Wait", c.wait, "--s-wait"], ["Treatment", c.treat, "--s-treat"]].forEach(([n, v, col]) => {
+  [["Wait", c.wait, "--lead", "#fff"], ["Treatment", c.treat, "--treat", "var(--pink-ink)"]].forEach(([n, v, col, ink]) => {
     if (!v) return;
-    const b = el("div", { style: `flex:${v} 1 0;background:var(${col})`, title: `${n}: ${fmtMin(v)} (${Math.round(v / tot * 100)}%)` }, seg);
-    if (v / tot > 0.18) b.textContent = `${Math.round(v / tot * 100)}%`;
-  });
-  const lg = el("div", { class: "legend" }, box);
-  [["Wait to be seen", "--s-wait", c.wait], ["Treatment", "--s-treat", c.treat]].forEach(([n, col, v]) => {
-    const s = el("span", {}, lg); el("i", { class: "key box", style: `background:var(${col})` }, s); s.append(`${n} ${fmtMin(v)}`);
+    const d = el("div", { style: `flex:${v} 1 0;background:${color(col)};color:${ink}`, title: `${n}: ${fmtMin(v)}` }, seg);
+    if (v / tot > 0.22) d.textContent = `${n} ${fmtMin(v)}`;
   });
 
-  const rows = [];
-  const pp = c.per_person;
   const hist = state.hist.filter((p) => p.per_person != null);
-  const avgOf = (arr) => arr.length ? arr.reduce((a, p) => a + p.per_person, 0) / arr.length : null;
-  const dayAgo = Date.now() / 1000 - 86400;
-  rows.push({ cells: ["Right now", pp != null ? `${fmtNum(pp, 1)} min` : "–", fmtNum(c.queue)] });
-  const lastHour = hist.filter((p) => p.t > Date.now() / 1000 - 3600);
-  rows.push({ cells: ["Last hour average", lastHour.length ? `${fmtNum(avgOf(lastHour), 1)} min` : "–",
-    lastHour.length ? fmtNum(lastHour.reduce((a, p) => a + p.queue, 0) / lastHour.length, 1) : "–"] });
-  const day = hist.filter((p) => p.t > dayAgo);
-  rows.push({ cells: ["Last 24 h average", day.length ? `${fmtNum(avgOf(day), 1)} min` : "–",
-    day.length ? fmtNum(day.reduce((a, p) => a + p.queue, 0) / day.length, 1) : "–"] });
-  rows.push({ cells: [`Selected range (${state.range} h)`, hist.length ? `${fmtNum(avgOf(hist), 1)} min` : "–",
-    hist.length ? fmtNum(hist.reduce((a, p) => a + p.queue, 0) / hist.length, 1) : "–"] });
+  const nowS = Date.now() / 1000;
+  const avg = (arr, k) => arr.length ? arr.reduce((a, p) => a + p[k], 0) / arr.length : null;
+  const windows = [["Right now", null], ["Last hour", 3600], ["Last 24 hours", 86400]];
+  const rows = windows.map(([label, secs]) => {
+    if (secs == null) return { cells: [label, c.per_person != null ? `${fmtNum(c.per_person, 1)} min` : "–", fmtNum(c.queue)] };
+    const w = hist.filter((p) => p.t > nowS - secs);
+    return { cells: [label, w.length ? `${fmtNum(avg(w, "per_person"), 1)} min` : "–", w.length ? fmtNum(avg(w, "queue"), 1) : "–"] };
+  });
   const fcNext = (state.fc?.points || []).find((p, i) => i > 0 && p.per_person != null);
   if (fcNext) rows.push({ cells: [`Forecast ${fmtTime(fcNext.t)}`, `${fmtNum(fcNext.per_person, 1)} min`, fmtNum(fcNext.queue, 1)] });
-  el("div", { class: "mt" }, box);
-  table(box.lastChild, ["Wait per person", "Minutes", "People waiting"], rows);
-  if (pp != null && c.queue != null) {
-    const est = (c.queue + 1) * pp;
-    el("div", { class: "callout sub mt", text:
-      `If you walk in now you'd be about #${c.queue + 1} in the queue. At ${fmtNum(pp, 1)} min per person, that's about ${fmtMin(est)} before treatment starts. ` +
-      `This is a rough guide: people are triaged by urgency, not seen in strict order.` }, box);
+  table(el("div", { class: "scroll" }, box), ["Wait per person", "Minutes", "People waiting"], rows);
+  if (live(c) && c.per_person != null && c.queue != null) {
+    el("div", { class: "callout", text:
+      `Walk in now and you'd be about number ${c.queue + 1} in the queue. At ${fmtNum(c.per_person, 1)} min each, that's roughly ${fmtMin((c.queue + 1) * c.per_person)} before treatment. ` +
+      "Patients are triaged by urgency, so treat it as a guide." }, box);
   }
 }
 
 function renderStaffExplain() {
   const box = $("staff-explain"); box.replaceChildren();
-  el("div", { class: "card-head" }, box).appendChild(el("h2", { text: "How the staffing estimate works" }));
-  const c = state.latest?.centres.find((x) => x.id === state.centre);
-  el("p", { class: "sub", text: "Little's law: in a steady queue, people waiting = patients seen per minute × wait time. " +
-    "The same rule applied to the treatment rooms gives patients being treated at once = patients seen per minute × treatment time." }, box);
+  el("h2", { text: "How the staffing estimate works" }, box);
+  const c = current();
+  el("p", { class: "muted small", style: "margin-top:4px", text: "Little's law: in a steady queue, people waiting = patients seen per minute × wait. The same rule for the treatment rooms gives patients treated at once." }, box);
   if (c && c.per_hour != null) {
-    const rows = [
-      { cells: ["Patients seen per hour", "people waiting ÷ wait × 60", fmtNum(c.per_hour, 1)] },
-      { cells: ["Treated at once", "seen per minute × treatment time", fmtNum(c.in_treatment, 1)] },
-      { cells: ["Same thing, simpler", "treatment time ÷ wait per person", c.per_person ? fmtNum(c.treat / c.per_person, 1) + " (right now)" : "–"] },
-    ];
-    table(el("div", {}, box), ["Estimate (30-min average)", "Formula", "Value"], rows);
+    const f = el("div", { class: "formula" }, box);
+    [["Seen per hour", "people waiting ÷ wait × 60", fmtNum(c.per_hour, 1)],
+     ["Treated at once", "seen per minute × treatment time", fmtNum(c.in_treatment, 1)],
+     ["Shortcut", "treatment time ÷ wait per person", c.per_person ? fmtNum(c.treat / c.per_person, 1) : "–"]]
+      .forEach(([a, b, v]) => { el("div", { text: a }, f); el("div", { class: "f", text: b }, f); el("div", { class: "v", text: v }, f); });
+    el("p", { class: "muted small", style: "margin-top:8px", text: "First two use 30-minute averages; the shortcut uses the latest reading." }, box);
   } else {
-    el("p", { class: "sub", text: "No estimate right now: it needs at least one person waiting." }, box);
+    el("p", { class: "callout", text: "No estimate right now: it needs at least one person waiting." }, box);
   }
-  el("div", { class: "callout sub mt", text:
-    "This counts treatment slots in use, not people on shift. A clinician often handles several patients at once (for example while waiting on tests), " +
-    "and triage and admin staff aren't counted, so read it as \"capacity in use\". It's most reliable when the queue is steady and several people are waiting. " +
-    "A sudden drop in patients seen per hour while the queue grows usually means fewer clinicians or more complex cases." }, box);
+  el("div", { class: "callout", text:
+    "This counts treatment slots in use, not staff on shift. One clinician often looks after several patients while tests run, and triage and admin staff aren't counted. " +
+    "A drop in patients seen per hour while the queue grows usually means fewer clinicians or more complex cases." }, box);
 }
 
 function renderCompare() {
   const cs = state.latest?.centres || [];
-  const minTotal = Math.min(...cs.filter((c) => c.type === "WIC" && c.total != null).map((c) => c.total));
-  table($("compare"), ["Centre", "Wait", "People waiting", "Per person", "Treatment", "Total", "Seen / hour", "Treating at once", "Updated"],
+  const minTotal = Math.min(...liveWics().map((c) => c.total));
+  table($("compare"), ["Centre", "Wait", "Waiting", "Per person", "Treatment", "Total", "Seen / h", "Treated at once", "Updated"],
     cs.map((c) => ({
       selected: c.id === state.centre,
       onClick: () => selectCentre(c.id),
       cells: [
-        (() => { const s = el("span", { text: c.name }); if (c.type === "WIC" && c.total === minTotal) { s.append(" "); s.appendChild(Object.assign(el("span", { class: "badge" }), { textContent: "shortest" })); } return s; })(),
+        (() => { const s = el("span", { text: c.name }); if (!c.open) el("span", { class: "tag off", text: "Closed" }, s);
+          else if (c.stale) el("span", { class: "tag off", text: "No update" }, s);
+          else if (c.type === "WIC" && c.total === minTotal) el("span", { class: "tag", text: "Shortest" }, s);
+          return s; })(),
         fmtMin(c.wait), fmtNum(c.queue), c.per_person != null ? `${fmtNum(c.per_person, 1)} min` : "–",
         fmtMin(c.treat), fmtMin(c.total), fmtNum(c.per_hour, 1), fmtNum(c.in_treatment, 1), fmtTime(c.t),
       ],
@@ -563,24 +795,46 @@ function renderCompare() {
 
 function renderTables() {
   const recent = state.hist.slice(-30).reverse();
-  table($("recent-table"), ["Reading", "Wait", "People", "Per person", "Total", "Treating"],
-    recent.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, state.range > 48 ? 1 : 0), p.per_person != null ? fmtNum(p.per_person, 1) : "–", fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
+  table($("recent-table"), ["Reading", "Wait", "People", "Per person", "Total", "Treated"],
+    recent.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, state.range > 48 ? 1 : 0), fmtNum(p.per_person, 1), fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
   const fc = (state.fc?.points || []).slice(1);
-  table($("forecast-table"), ["Forecast", "Wait", "People", "Per person", "Total", "Treating"],
-    fc.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, 1), p.per_person != null ? fmtNum(p.per_person, 1) : "–", fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
+  table($("forecast-table"), ["Forecast", "Wait", "People", "Per person", "Total", "Treated"],
+    fc.map((p) => ({ cells: [fmtDT(p.t), fmtMin(p.wait), fmtNum(p.queue, 1), fmtNum(p.per_person, 1), fmtMin(p.total), fmtNum(p.in_treatment, 1)] })));
 }
 
-async function loadProfile() {
-  const p = await getJSON(`/api/profile?centre=${state.centre}&dow=${state.dow}`);
-  const withData = p.hours.filter((h) => h.wait != null).length;
-  $("profile-note").textContent = p.days
-    ? `Based on ${p.days} day${p.days === 1 ? "" : "s"} of recorded history. The darker bar is the current hour. Gets more reliable as history builds up.`
-    : "No history yet. This fills in as the watcher keeps running.";
-  if (withData) columnChart($("chart-profile"), p.hours, css("--s-wait"));
-  else $("chart-profile").querySelectorAll("svg").forEach((s) => s.remove());
-  table($("profile-table"), ["Hour", "Avg wait", "People waiting", "Per person", "Seen / hour", "Treating at once", "Days"],
-    p.hours.filter((h) => h.wait != null).map((h) => ({ cells: [hourLabel(h.hour), fmtMin(h.wait), fmtNum(h.queue, 1), h.per_person != null ? `${fmtNum(h.per_person, 1)} min` : "–", fmtNum(h.per_hour, 1), fmtNum(h.in_treatment, 1), h.n] })));
+function renderProfile() {
+  const p = state.profile;
+  if (!p) return;
+  const withData = p.hours.filter((h) => h.wait != null);
+  const which = $("dow").selectedOptions[0].text.toLowerCase();
+  let note = p.days ? `Average wait by hour, ${which}, from ${plural(p.days, "day")} of recorded history.` : "Fills in as the watcher keeps running.";
+  if (withData.length >= 4) {
+    const lo = withData.reduce((a, h) => h.wait < a.wait ? h : a), hi = withData.reduce((a, h) => h.wait > a.wait ? h : a);
+    note += ` Quietest ${hourLabel(lo.hour)}–${hourLabel((lo.hour + 1) % 24)} (${fmtMin(lo.wait)}), busiest ${hourLabel(hi.hour)}–${hourLabel((hi.hour + 1) % 24)} (${fmtMin(hi.wait)}).`;
+  }
+  $("profile-note").textContent = note;
+  if (withData.length) columnChart($("chart-profile"), p.hours, p.open_hours);
+  else { $("chart-profile").replaceChildren(); el("div", { class: "muted small", style: "padding:24px 0", text: "No history yet." }, $("chart-profile")); }
+  table($("profile-table"), ["Hour", "Avg wait", "Waiting", "Per person", "Seen / h", "Treated at once", "Days"],
+    withData.map((h) => ({ cells: [hourLabel(h.hour), fmtMin(h.wait), fmtNum(h.queue, 1), h.per_person != null ? `${fmtNum(h.per_person, 1)} min` : "–", fmtNum(h.per_hour, 1), fmtNum(h.in_treatment, 1), h.n] })));
 }
+
+function renderStatus() {
+  const L = state.latest, s = L?.status;
+  const box = $("status"); box.replaceChildren();
+  if (!s) return;
+  el("span", { class: "dot" + (s.last_error ? " bad" : "") }, box);
+  const now = Date.now() / 1000;
+  let txt = s.last_error ? `Last check failed: ${s.last_error}` : `Checked ${s.last_poll ? ago(s.last_poll) : "–"}`;
+  if (s.next_poll) txt += `, next in ${Math.max(0, Math.round(s.next_poll - now))} s`;
+  if (L.history_since) txt += ` · history since ${fmtDay(L.history_since)}`;
+  box.append(txt);
+  box.title = state.fc ? (state.fc.method === "pattern"
+    ? `Forecast uses ${plural(state.fc.history_days, "past day")}. ${L.readings.toLocaleString()} readings stored.`
+    : `Forecast uses the recent trend until a full day is recorded. ${L.readings.toLocaleString()} readings stored.`) : "";
+}
+
+function renderAll() { renderHeader(); renderSide(); renderBreakdown(); renderStaffExplain(); renderCompare(); renderStatus(); }
 
 // ---------- data
 async function getJSON(url) {
@@ -589,25 +843,13 @@ async function getJSON(url) {
   return r.json();
 }
 
-function renderStatus() {
-  const L = state.latest, s = L?.status;
-  const box = $("status"); box.replaceChildren();
-  if (!s) return;
-  el("span", { class: "status-dot" + (s.last_error ? " bad" : "") }, box);
-  const now = Date.now() / 1000;
-  let txt = s.last_error ? `Last check failed: ${s.last_error}` : `Checked ${s.last_poll ? ago(s.last_poll) : "–"}`;
-  if (s.next_poll) txt += ` · next in ${Math.max(0, Math.round(s.next_poll - now))} s`;
-  if (L.history_since) txt += ` · history since ${fmtDay(L.history_since)} (${L.readings.toLocaleString()} readings)`;
-  if (state.fc) txt += state.fc.method === "pattern"
-    ? ` · forecast uses ${state.fc.history_days} past day${state.fc.history_days === 1 ? "" : "s"}`
-    : " · forecast: recent trend only until a full day is recorded";
-  box.append(txt);
-}
-
 async function refreshLatest() {
   try {
     state.latest = await getJSON("/api/latest");
-  } catch (e) { $("status").textContent = "Can't reach the local server. Is server.py running?"; return; }
+  } catch (e) {
+    $("status").textContent = "Can't reach the local server. Is server.py running?";
+    return;
+  }
   const sel = $("centre");
   if (!sel.options.length && state.latest.centres.length) {
     for (const type of ["WIC", "ED"]) {
@@ -617,19 +859,26 @@ async function refreshLatest() {
     if (!state.latest.centres.some((c) => c.id === state.centre)) state.centre = state.latest.centres[0].id;
     sel.value = state.centre;
   }
-  const c = state.latest.centres.find((x) => x.id === state.centre);
+  const c = current();
   if (c && c.t !== state.lastSeenTs) { state.lastSeenTs = c.t; await refreshSeries(); }
-  renderTiles(); renderBreakdown(); renderStaffExplain(); renderCompare(); renderStatus();
+  renderAll();
 }
 
 async function refreshSeries() {
   ["chart-wait", "chart-queue", "chart-pp", "chart-staff"].forEach((id) => $(id).classList.add("loading"));
-  const [hist, fc] = await Promise.all([
-    getJSON(`/api/history?centre=${state.centre}&hours=${state.range}`),
-    getJSON(`/api/forecast?centre=${state.centre}&hours=${state.horizon}`),
-  ]);
-  state.hist = hist; state.fc = fc;
-  renderCharts(); renderTables(); renderTiles(); renderBreakdown(); renderStatus();
+  try {
+    const [hist, fc] = await Promise.all([
+      getJSON(`/api/history?centre=${encodeURIComponent(state.centre)}&hours=${state.range}`),
+      getJSON(`/api/forecast?centre=${encodeURIComponent(state.centre)}&hours=${state.horizon}&back=${state.range}`),
+    ]);
+    state.hist = hist; state.fc = fc;
+  } catch (e) { /* keep the previous render */ }
+  renderCharts(); renderTables(); renderAll();
+}
+
+async function loadProfile() {
+  try { state.profile = await getJSON(`/api/profile?centre=${encodeURIComponent(state.centre)}&dow=${state.dow}`); } catch (e) { return; }
+  renderProfile();
 }
 
 function selectCentre(id) {
@@ -637,20 +886,33 @@ function selectCentre(id) {
   refreshLatest(); loadProfile();
 }
 
+function segmented(box, options, get, set) {
+  const draw = () => {
+    box.replaceChildren();
+    options.forEach(([v, label]) => {
+      const b = el("button", { type: "button", "aria-pressed": String(get() === v), text: label }, box);
+      b.addEventListener("click", () => { set(v); draw(); });
+    });
+  };
+  draw();
+}
+
+segmented($("range"), RANGES, () => state.range, (v) => { state.range = v; localStorage.setItem("range", v); refreshSeries(); });
+segmented($("horizon"), HORIZONS, () => state.horizon, (v) => { state.horizon = v; localStorage.setItem("horizon", v); refreshSeries(); });
 $("centre").addEventListener("change", (e) => selectCentre(e.target.value));
-$("range").value = state.range;
-$("horizon").value = state.horizon;
-$("range").addEventListener("change", (e) => { state.range = +e.target.value; localStorage.setItem("range", state.range); refreshSeries(); });
-$("horizon").addEventListener("change", (e) => { state.horizon = +e.target.value; localStorage.setItem("horizon", state.horizon); refreshSeries(); });
 $("dow").addEventListener("change", (e) => { state.dow = e.target.value; loadProfile(); });
-let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { renderCharts(); loadProfile(); }, 150); });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { renderCharts(); loadProfile(); });
+let rt;
+const redraw = () => { clearTimeout(rt); rt = setTimeout(() => { renderCharts(); renderProfile(); renderSide(); }, 120); };
+const ro = new ResizeObserver(redraw); ro.observe(document.querySelector("main"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+if (document.fonts) document.fonts.ready.then(redraw);
 
 refreshLatest().then(loadProfile);
-setInterval(refreshLatest, 15000);           // cheap: local server only
-setInterval(renderStatus, 1000);             // keep "checked x s ago" ticking
+setInterval(refreshLatest, 15000);
+setInterval(renderStatus, 1000);
 setInterval(loadProfile, 10 * 60 * 1000);
-setInterval(() => { if (state.hist.length) refreshSeries(); }, 5 * 60 * 1000);  // slide the window even if feed is static
+setInterval(() => { if (state.hist.length) refreshSeries(); }, 5 * 60 * 1000);
+}
 </script>
 </body>
 </html>

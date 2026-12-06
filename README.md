@@ -29,6 +29,16 @@ History is collected only while the server runs, so leave it running.
 
 It gets meaningfully better after about a week of history.
 
+## Gaps, old data and opening hours
+
+- **Server down:** those readings are missed (the site only shows current values). On restart it
+  carries on in the same database. Chart lines break across gaps of more than 20 minutes instead of joining them.
+- **Site down or not updating:** the status dot turns red on errors. If the latest reading is more than
+  30 minutes old, the page says so, and the forecast starts from the actual time and uses the usual pattern only.
+- **Opening hours:** walk-in centres are treated as open 7:30 am to 10 pm (`OPEN_HOURS` in `server.py`).
+  Closed hours are shaded on the charts, get no forecast, are never suggested as the best time, and are
+  kept out of the typical-day pattern. While a centre is closed, its forecast for after opening uses the pattern only.
+
 ## Notes
 
 - *Wait per person* = average wait ÷ people waiting. It's noisy when only 1–2 people are waiting,
