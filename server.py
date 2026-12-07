@@ -9,6 +9,7 @@ Standard library only. Run:  python3 server.py   then open http://localhost:8050
 import argparse
 import json
 import math
+import os
 import random
 import re
 import sqlite3
@@ -26,7 +27,7 @@ FEED_URL = ("https://www.canberrahealthservices.act.gov.au/_designs/generic-modu
             "entitywaitingtimes/asset-listings/dynamic-wait-times-data-raw-asset-listing")
 TZ = ZoneInfo("Australia/Sydney")  # Canberra
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "data" / "history.db"
+DB_PATH = Path(os.environ.get("WAIT_TIMES_DATA") or ROOT / "data") / "history.db"
 STATIC = ROOT / "static"
 
 POLL_MIN, POLL_MAX = 50, 60

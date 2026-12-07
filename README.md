@@ -19,6 +19,41 @@ every 50–60 seconds, keeps every reading in `data/history.db` (SQLite), and se
 Then open <http://localhost:8050>. You only need Python 3.9 or later; there are no other dependencies.
 History is collected only while the server runs, so leave it running.
 
+## Deploying with Docker
+
+`deploy.sh` builds the image and runs the container on the machine Docker points at.
+History is kept in a Docker volume (`cbr-wait-times-data`), so redeploys don't lose it.
+
+```sh
+./deploy.sh           # git pull, build the image, replace the container, wait until it responds
+./deploy.sh status    # is it running, is the health check passing, and which build is it?
+./deploy.sh logs      # follow the logs
+./deploy.sh stop      # stop and remove the container (history is kept)
+./deploy.sh help
+```
+
+- Builds first, so a failed build leaves the running app untouched. The image is stamped with a build tag
+  (`git describe`), shown by `./deploy.sh status`.
+- The container restarts automatically, including after a reboot.
+- Settings are environment variables: `WT_PORT` (default 8050), `WT_PULL=0` to skip the git pull,
+  `WT_NO_CACHE=1` to rebuild from scratch, and `DOCKER_HOST=ssh://user@server WT_HOST=server ./deploy.sh`
+  to deploy to another machine. See the top of `deploy.sh` for the full list.
+- Outside Docker, set `WAIT_TIMES_DATA=/some/path` to keep the database somewhere other than `data/`.
+
+### First-time setup on Alpine Linux
+
+On a fresh Alpine machine (VM or container), as root:
+
+```sh
+sh setup-alpine.sh                                   # from a copy of this repo
+WT_REPO=<git url> sh setup-alpine.sh                 # or let it clone the repo to /opt/cbr-wait-times
+```
+
+It installs Docker, bash, curl, git and tzdata, sets the timezone (`WT_TZ`, default `Australia/Sydney`),
+enables time sync, starts Docker at boot, and runs the first deploy. Safe to re-run.
+In a system container such as LXC, enable nesting on the container so Docker can run inside it.
+Afterwards, redeploy with `cd /opt/cbr-wait-times && ./deploy.sh` (or wherever the repo is).
+
 ## How the forecast works
 
 - **No full day recorded yet:** today's recent trend (last 45 min), damped so it can't run away.
